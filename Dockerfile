@@ -8,6 +8,7 @@ RUN git clone --depth 1 https://github.com/MarkBryanMilligan/LanternPowerMonitor
     cd /tmp/war_extract && jar xf /tmp/upstream/java/lantern-powermonitor-service/build/libs/lantern-powermonitor-service-*.war
 
 COPY src/ /tmp/custom_src/
+COPY VERSION /tmp/VERSION
 COPY webapp/ /tmp/custom_webapp/
 
 RUN mkdir -p /tmp/custom_classes /tmp/root_webapp && \
@@ -16,7 +17,7 @@ RUN mkdir -p /tmp/custom_classes /tmp/root_webapp && \
           -d /tmp/custom_classes @/tmp/sources.txt && \
     cp -r /tmp/custom_classes/* /tmp/war_extract/WEB-INF/classes/ && \
     if [ -d /tmp/custom_webapp/ROOT ]; then cp -r /tmp/custom_webapp/ROOT/* /tmp/root_webapp/ && rm -rf /tmp/custom_webapp/ROOT; fi && \
-    cp -r /tmp/custom_webapp/* /tmp/war_extract/ && \
+    cp -r /tmp/custom_webapp/* /tmp/war_extract/ && sed -i "s/__APP_VERSION__/$(tr -d "\r\n" < /tmp/VERSION)/g" /tmp/war_extract/panelLANmgr.html && \
     sed -i 's|<transport-guarantee>CONFIDENTIAL</transport-guarantee>|<transport-guarantee>NONE</transport-guarantee>|g' /tmp/war_extract/WEB-INF/web.xml && \
     cd /tmp/war_extract && jar cf /tmp/currentmonitor.war .
 
@@ -28,3 +29,4 @@ RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh && chmod +x /usr/local/bin/ent
 
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+
