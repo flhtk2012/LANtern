@@ -1,0 +1,29 @@
+services:
+  lantern-mongo:
+    image: mongo:4.4.18
+    container_name: lantern-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: lanternadmin
+      MONGO_INITDB_ROOT_PASSWORD: pass
+    volumes:
+      - ${APP_FOLDER}/lantern/mongo-data:/data/db
+    networks:
+      - lantern-net
+
+  lantern-tomcat:
+    build: .
+    container_name: lantern-tomcat
+    restart: unless-stopped
+    depends_on:
+      - lantern-mongo
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - ${APP_FOLDER}/lantern/config:/opt/tomcat
+    networks:
+      - lantern-net
+
+networks:
+  lantern-net:
+    driver: bridge

@@ -1,0 +1,13 @@
+.env
+mongo-data/
+config/
+tomcat-webapps/
+*.war
+*.tar.gz
+*.archive.gz
+*.p12
+*.key
+*.crt
+*.dat
+*.cfg
+.DS_Store

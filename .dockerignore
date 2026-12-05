@@ -1,0 +1,10 @@
+.git
+.github
+.env
+.env.example
+mongo-data
+config
+tomcat-webapps
+*.tar.gz
+*.archive.gz
+README.md
