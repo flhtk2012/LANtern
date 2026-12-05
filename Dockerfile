@@ -2,10 +2,10 @@ FROM tomcat:9.0-jdk17 AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends git unzip && rm -rf /var/lib/apt/lists/*
 
-RUN git clone --depth 1 https://github.com/MarkMilligan/LanternPowerMonitor.git /tmp/upstream && \
-    cd /tmp/upstream/Server && ./gradlew war && \
+RUN git clone --depth 1 https://github.com/MarkBryanMilligan/LanternPowerMonitor.git /tmp/upstream && \
+    cd /tmp/upstream/java && chmod +x ./gradlew && ./gradlew :lantern-powermonitor-service:war && \
     mkdir -p /tmp/war_extract && \
-    cd /tmp/war_extract && jar xf /tmp/upstream/Server/build/libs/*.war
+    cd /tmp/war_extract && jar xf /tmp/upstream/java/lantern-powermonitor-service/build/libs/lantern-powermonitor-service-*.war
 
 COPY src/ /tmp/custom_src/
 COPY webapp/ /tmp/custom_webapp/
