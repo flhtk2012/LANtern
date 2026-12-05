@@ -2,7 +2,7 @@
 set -e
 mkdir -p /opt/tomcat
 
-CP="/opt/lantern-tools/lantern-config.jar:/opt/lantern-tools/lib/*"
+CP="/opt/lantern-tools/classes:/opt/lantern-tools/lib/*"
 
 if [ ! -f /opt/tomcat/authKey.dat ]; then
   echo "Initializing /opt/tomcat/authKey.dat..."
