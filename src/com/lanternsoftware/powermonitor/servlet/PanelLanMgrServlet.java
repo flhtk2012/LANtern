@@ -72,11 +72,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   }
 
   @Override
-  protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
-    if ("register".equals(req.getParameter("action"))) {
-      handleRegister(req, resp);
-      return;
-    }
+  protected void doPost(HttpServletRequest req, HttpServletResponse resp) { if ("register".equals(req.getParameter("action"))) { try { handleRegister(req, resp); } catch (Exception ignored) {} return; }
     super.doPost(req, resp);
   }
 
@@ -635,5 +631,6 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   private static double numDbl(Object o, double d) { return (o instanceof Number) ? ((Number) o).doubleValue() : d; }
   private static String esc(String s) { return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\""); }
 }
+
 
 
