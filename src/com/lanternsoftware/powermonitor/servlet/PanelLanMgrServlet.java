@@ -64,63 +64,14 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   @Override
   public void destroy() {
     synchronized (PanelLanMgrServlet.class) {
-      if (scheduler != null) {
-        scheduler.shutdownNow();
-      }
+      if (scheduler != null) scheduler.shutdownNow();
     }
     super.destroy();
-  }
-
-  @Override
-  protected void doPost(HttpServletRequest req, HttpServletResponse resp) { if ("register".equals(req.getParameter("action"))) { try { handleRegister(req, resp); } catch (Exception ignored) {} return; }
-    super.doPost(req, resp);
-  }
-
-  private void handleRegister(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-    resp.setContentType("application/json");
-    resp.setCharacterEncoding("UTF-8");
-    try {
-      Document body = Document.parse(readBody(req));
-      String email = objStr(body.get("email")).trim().toLowerCase();
-      String password = objStr(body.get("password"));
-      if (email.isEmpty() || password.length() < 4) {
-        resp.setStatus(400);
-        resp.getWriter().write("{\"error\":\"Valid email and password (min 4 chars) required\"}");
-        return;
-      }
-      if (Globals.dao.getAccountByUsername(email) != null) {
-        resp.setStatus(409);
-        resp.getWriter().write("{\"error\":\"Account already exists for this email\"}");
-        return;
-      }
-      Account acct = new Account();
-      acct.setUsername(email);
-      acct.setPassword(password);
-      acct.setTimezone("America/New_York");
-      Globals.dao.putAccount(acct);
-
-      String authCode = Globals.dao.authenticateAccount(email, password);
-      if (authCode == null || authCode.isEmpty()) {
-        resp.setStatus(500);
-        resp.getWriter().write("{\"error\":\"Account created but authentication failed\"}");
-        return;
-      }
-      Map<String, Object> out = new LinkedHashMap<>();
-      out.put("ok", true);
-      out.put("auth_code", authCode);
-      resp.getWriter().write(DaoSerializer.toJson(out));
-    } catch (Exception e) {
-      resp.setStatus(500);
-      resp.getWriter().write("{\"error\":" + DaoSerializer.toJson(e.getMessage() != null ? e.getMessage() : e.toString()) + "}");
-    }
   }
 
   private static Document getOrCreateAlertConfig(MongoDatabase db, int accountId) {
     String id = String.valueOf(accountId);
     Document doc = db.getCollection("alert_config").find(new Document("_id", id)).first();
-    if (doc == null) {
-      doc = db.getCollection("alert_config").find(new Document("_id", "default")).first();
-    }
     if (doc == null) {
       doc = new Document("_id", id)
           .append("enabled", true)
@@ -214,7 +165,6 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
             }
           }
 
-          // Phase 2: User-defined Circuit Runtime Timer Rules
           Object timersObj = cfg.get("circuitTimers");
           if (timersObj instanceof List) {
             for (Object tObj : (List<?>) timersObj) {
@@ -261,15 +211,12 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       }
     } catch (Exception ignored) {}
   }
-
   private static void recordAndDispatch(MongoDatabase db, Document cfg, int accountId,
                                         String severity, String type, String message, long cooldownMs) {
     long now = System.currentTimeMillis();
     String rateKey = accountId + ":" + type + ":" + message.split("\\(")[0].trim();
     Long prev = lastAlertSentMs.get(rateKey);
-    if (cooldownMs > 0 && prev != null && (now - prev) < cooldownMs) {
-      return;
-    }
+    if (cooldownMs > 0 && prev != null && (now - prev) < cooldownMs) return;
     lastAlertSentMs.put(rateKey, now);
 
     String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date(now));
@@ -314,6 +261,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       conn.disconnect();
     } catch (Exception ignored) {}
   }
+
   @Override
   protected void get(AuthCode authCode, HttpServletRequest req, HttpServletResponse resp) {
     try {
@@ -395,15 +343,43 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
           }
         }
       }
-
       breakers.sort(Comparator.comparingInt(m -> ((Number) m.get("space")).intValue()));
 
-      Document alertCfg = getOrCreateAlertConfig(db, accountId);
+      Document alertDoc = getOrCreateAlertConfig(db, accountId);
+      Map<String, Object> alertCfgMap = new LinkedHashMap<>();
+      alertCfgMap.put("enabled", Boolean.TRUE.equals(alertDoc.getOrDefault("enabled", true)));
+      alertCfgMap.put("comTimeoutSec", numInt(alertDoc.get("comTimeoutSec"), 120));
+      alertCfgMap.put("minVoltage", numDbl(alertDoc.get("minVoltage"), 108.0));
+      alertCfgMap.put("minGridWatts", numDbl(alertDoc.get("minGridWatts"), 0.0));
+      alertCfgMap.put("cooldownMin", numInt(alertDoc.get("cooldownMin"), 15));
+      alertCfgMap.put("ntfyUrl", objStr(alertDoc.get("ntfyUrl")));
+      alertCfgMap.put("webhookUrl", objStr(alertDoc.get("webhookUrl")));
+
+      List<Map<String, Object>> timersList = new ArrayList<>();
+      Object rawT = alertDoc.get("circuitTimers");
+      if (rawT instanceof List) {
+        for (Object item : (List<?>) rawT) {
+          if (item instanceof Document) {
+            Document td = (Document) item;
+            Map<String, Object> tm = new LinkedHashMap<>();
+            tm.put("id", objStr(td.get("id")));
+            tm.put("enabled", Boolean.TRUE.equals(td.getOrDefault("enabled", true)));
+            tm.put("space", numInt(td.get("space"), 1));
+            tm.put("label", objStr(td.get("label")));
+            tm.put("minWatts", numDbl(td.get("minWatts"), 50.0));
+            tm.put("maxMinutes", numInt(td.get("maxMinutes"), 30));
+            tm.put("cooldownMin", numInt(td.get("cooldownMin"), 15));
+            tm.put("notifyOff", Boolean.TRUE.equals(td.get("notifyOff")));
+            timersList.add(tm);
+          }
+        }
+      }
+      alertCfgMap.put("circuitTimers", timersList);
+
       Map<String, Object> alertState = new LinkedHashMap<>();
       alertState.put("comLost", Boolean.TRUE.equals(activeAlertFlags.get(accountId + ":COM")));
       alertState.put("voltLow", Boolean.TRUE.equals(activeAlertFlags.get(accountId + ":VOLT")));
       alertState.put("pwrLow", Boolean.TRUE.equals(activeAlertFlags.get(accountId + ":PWR")));
-
       List<String> trippedTimers = new ArrayList<>();
       for (Map.Entry<String, Boolean> en : circuitTimerTripped.entrySet()) {
         if (en.getKey().startsWith(accountId + ":TMR:") && Boolean.TRUE.equals(en.getValue())) {
@@ -412,12 +388,17 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       }
       alertState.put("trippedTimers", trippedTimers);
 
-      List<Document> history = new ArrayList<>();
+      List<Map<String, Object>> historyList = new ArrayList<>();
       for (Document h : db.getCollection("alert_history")
           .find(new Document("account_id", accountId))
           .sort(new Document("ts", -1))
           .limit(30)) {
-        history.add(h);
+        Map<String, Object> hm = new LinkedHashMap<>();
+        hm.put("severity", objStr(h.get("severity")));
+        hm.put("type", objStr(h.get("type")));
+        hm.put("time", objStr(h.get("time")));
+        hm.put("message", objStr(h.get("message")));
+        historyList.add(hm);
       }
 
       long ageSec = latestReadTime > 0 ? Math.max(0L, (System.currentTimeMillis() - latestReadTime) / 1000L) : -1L;
@@ -433,14 +414,15 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       out.put("totalDayKwh", totalDayKwh);
       out.put("ageSec", ageSec);
       out.put("breakers", breakers);
-      out.put("alertConfig", alertCfg);
+      out.put("alertConfig", alertCfgMap);
       out.put("alertState", alertState);
-      out.put("alertHistory", history);
+      out.put("alertHistory", historyList);
 
       resp.setContentType("application/json");
       resp.setCharacterEncoding("UTF-8");
       resp.getWriter().write(DaoSerializer.toJson(out));
     } catch (Exception e) {
+      e.printStackTrace();
       resp.setStatus(500);
       try {
         resp.setContentType("application/json");
@@ -457,9 +439,24 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       MongoDatabase db = getDb();
       Document body = Document.parse(readBody(req));
       String action = objStr(body.get("action"));
+      String id = String.valueOf(accountId);
 
-      if ("save_alerts".equals(action)) {
-        String id = String.valueOf(accountId);
+      if ("save_watchdog".equals(action)) {
+        Document existing = getOrCreateAlertConfig(db, accountId);
+        existing.put("enabled", true);
+        existing.put("comTimeoutSec", numInt(body.get("comTimeoutSec"), 120));
+        existing.put("minVoltage", numDbl(body.get("minVoltage"), 108.0));
+        existing.put("minGridWatts", numDbl(body.get("minGridWatts"), 0.0));
+        existing.put("cooldownMin", Math.max(1, numInt(body.get("cooldownMin"), 15)));
+        existing.put("ntfyUrl", objStr(body.get("ntfyUrl")).trim());
+        existing.put("webhookUrl", objStr(body.get("webhookUrl")).trim());
+        db.getCollection("alert_config").replaceOne(new Document("_id", id), existing, new ReplaceOptions().upsert(true));
+        resp.getWriter().write("{\"ok\":true}");
+        return;
+      }
+
+      if ("save_timers".equals(action)) {
+        Document existing = getOrCreateAlertConfig(db, accountId);
         List<Document> timers = new ArrayList<>();
         Object rawTimers = body.get("circuitTimers");
         if (rawTimers instanceof List) {
@@ -479,16 +476,8 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
             }
           }
         }
-        Document cfg = new Document("_id", id)
-            .append("enabled", Boolean.TRUE.equals(body.getOrDefault("enabled", true)))
-            .append("comTimeoutSec", numInt(body.get("comTimeoutSec"), 120))
-            .append("minVoltage", numDbl(body.get("minVoltage"), 108.0))
-            .append("minGridWatts", numDbl(body.get("minGridWatts"), 0.0))
-            .append("cooldownMin", Math.max(1, numInt(body.get("cooldownMin"), 15)))
-            .append("ntfyUrl", objStr(body.get("ntfyUrl")).trim())
-            .append("webhookUrl", objStr(body.get("webhookUrl")).trim())
-            .append("circuitTimers", timers);
-        db.getCollection("alert_config").replaceOne(new Document("_id", id), cfg, new ReplaceOptions().upsert(true));
+        existing.put("circuitTimers", timers);
+        db.getCollection("alert_config").replaceOne(new Document("_id", id), existing, new ReplaceOptions().upsert(true));
         resp.getWriter().write("{\"ok\":true}");
         return;
       }
@@ -516,11 +505,16 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
         BreakerConfig cfg = (existing != null) ? existing : new BreakerConfig();
         cfg.setAccountId(accountId);
 
+        if (cfg.getMeters() == null || cfg.getMeters().isEmpty()) {
+          cfg.setMeters(Collections.singletonList(new Meter(accountId, 0, "Main Meter")));
+        }
+
         BreakerPanel panel = new BreakerPanel();
         panel.setAccountId(accountId);
         panel.setIndex(1);
         panel.setName(panelName);
         panel.setSpaces(panelSpaces);
+        panel.setMeter(0);
         cfg.setPanels(Collections.singletonList(panel));
 
         Map<String, List<Breaker>> grouped = new LinkedHashMap<>();
@@ -544,11 +538,13 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
 
             Breaker b = new Breaker();
             b.setPanel(1);
+            b.setMeter(0);
             b.setSpace(space);
             b.setName(name);
             b.setSizeAmps(amps);
             b.setHub(hub);
             b.setPort(port);
+            b.setPolarity(BreakerPolarity.NORMAL);
 
             if ("DOUBLE_POLE_TOP_ONE_CT".equals(typeStr) || "DOUBLE_POLE_TOP".equals(typeStr)) {
               b.setType(BreakerType.DOUBLE_POLE_TOP_ONE_CT);
@@ -558,11 +554,13 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
               if (space + 2 <= panelSpaces) {
                 Breaker bot = new Breaker();
                 bot.setPanel(1);
+                bot.setMeter(0);
                 bot.setSpace(space + 2);
                 bot.setName(name);
                 bot.setSizeAmps(amps);
                 bot.setHub(0);
                 bot.setPort(0);
+                bot.setPolarity(BreakerPolarity.NORMAL);
                 bot.setType(BreakerType.DOUBLE_POLE_BOTTOM);
                 grouped.computeIfAbsent(groupName, k -> new ArrayList<>()).add(bot);
               }
@@ -601,6 +599,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
         cfg.setBreakerGroups(groups);
         cfg.setVersion(cfg.getVersion() + 1);
         Globals.dao.putConfig(cfg);
+        Globals.dao.putHubCommand(new HubCommand(accountId, HubConfigCharacteristic.ReloadConfig, null));
 
         resp.getWriter().write("{\"ok\":true}");
         return;
@@ -609,6 +608,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       resp.setStatus(400);
       resp.getWriter().write("{\"error\":\"Unknown action\"}");
     } catch (Exception e) {
+      e.printStackTrace();
       resp.setStatus(500);
       try {
         resp.getWriter().write("{\"error\":" + DaoSerializer.toJson(e.getMessage() != null ? e.getMessage() : e.toString()) + "}");
@@ -631,6 +631,4 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   private static double numDbl(Object o, double d) { return (o instanceof Number) ? ((Number) o).doubleValue() : d; }
   private static String esc(String s) { return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\""); }
 }
-
-
 
