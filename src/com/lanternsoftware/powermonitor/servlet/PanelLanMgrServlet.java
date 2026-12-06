@@ -1,213 +1,231 @@
 package com.lanternsoftware.powermonitor.servlet;
+
 import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.concurrent.*;
+import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+
+import com.lanternsoftware.powermonitor.context.Globals;
+import com.lanternsoftware.powermonitor.datamodel.*;
 import com.lanternsoftware.util.dao.DaoSerializer;
 import com.lanternsoftware.util.dao.auth.AuthCode;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoDatabase;
+import com.mongodb.client.model.ReplaceOptions;
 import org.bson.Document;
 
 @WebServlet("/panel_lan_data")
 public class PanelLanMgrServlet extends SecureServiceServlet {
+  private static ScheduledExecutorService scheduler;
   private static volatile MongoClient sharedClient;
 
-  private MongoDatabase getDb() {
+  private static final Map<String, Long> lastAlertSentMs = new ConcurrentHashMap<>();
+  private static final Map<String, Boolean> activeAlertFlags = new ConcurrentHashMap<>();
+  private static final Map<String, Long> circuitActiveSinceMs = new ConcurrentHashMap<>();
+  private static final Map<String, Boolean> circuitTimerTripped = new ConcurrentHashMap<>();
+
+  private static MongoDatabase getDb() {
     if (sharedClient == null) {
       synchronized (PanelLanMgrServlet.class) {
         if (sharedClient == null) {
-          sharedClient = MongoClients.create("mongodb://lanternadmin:pass@lantern-mongo:27017/?authSource=admin");
+          String host = System.getenv("MONGO_HOST") != null ? System.getenv("MONGO_HOST") : "lantern-mongo";
+          String user = System.getenv("MONGO_USER") != null ? System.getenv("MONGO_USER") : "lanternadmin";
+          String pass = System.getenv("MONGO_PASS") != null ? System.getenv("MONGO_PASS") : "pass";
+          sharedClient = MongoClients.create("mongodb://" + user + ":" + pass + "@" + host + ":27017/?authSource=admin");
         }
       }
     }
     return sharedClient.getDatabase("CURRENT_MONITOR");
   }
 
-  protected void get(AuthCode authCode, HttpServletRequest req, HttpServletResponse resp) {
+  @Override
+  public void init() throws ServletException {
+    super.init();
+    synchronized (PanelLanMgrServlet.class) {
+      if (scheduler == null || scheduler.isShutdown()) {
+        scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+          Thread t = new Thread(r, "lantern-watchdog");
+          t.setDaemon(true);
+          return t;
+        });
+        scheduler.scheduleAtFixedRate(PanelLanMgrServlet::runWatchdogCheck, 15, 15, TimeUnit.SECONDS);
+      }
+    }
+  }
+
+  @Override
+  public void destroy() {
+    synchronized (PanelLanMgrServlet.class) {
+      if (scheduler != null) {
+        scheduler.shutdownNow();
+      }
+    }
+    super.destroy();
+  }
+
+  @Override
+  protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+    if ("register".equals(req.getParameter("action"))) {
+      handleRegister(req, resp);
+      return;
+    }
+    super.doPost(req, resp);
+  }
+
+  private void handleRegister(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+    resp.setContentType("application/json");
+    resp.setCharacterEncoding("UTF-8");
     try {
-      int accountId = authCode.getAccountId();
-      MongoDatabase db = getDb();
-
-      Document cfgDoc = db.getCollection("breaker_config").find(new Document("_id", String.valueOf(accountId))).first();
-      if (cfgDoc == null) {
-        cfgDoc = db.getCollection("breaker_config").find(new Document("_id", accountId)).first();
+      Document body = Document.parse(readBody(req));
+      String email = objStr(body.get("email")).trim().toLowerCase();
+      String password = objStr(body.get("password"));
+      if (email.isEmpty() || password.length() < 4) {
+        resp.setStatus(400);
+        resp.getWriter().write("{\"error\":\"Valid email and password (min 4 chars) required\"}");
+        return;
       }
-      if (cfgDoc == null) {
-        cfgDoc = db.getCollection("breaker_config").find().first();
+      if (Globals.dao.getAccountByUsername(email) != null) {
+        resp.setStatus(409);
+        resp.getWriter().write("{\"error\":\"Account already exists for this email\"}");
+        return;
       }
+      Account acct = new Account();
+      acct.setUsername(email);
+      acct.setPassword(password);
+      acct.setTimezone("America/New_York");
+      Globals.dao.putAccount(acct);
 
-      Map<String, Document> powerByKey = new HashMap<>();
-      double latestVoltage = 0.0;
-      long latestReadTime = 0L;
-
-      for (Document pDoc : db.getCollection("breaker_power").find(new Document("account_id", accountId))) {
-        int panel = getInt(pDoc, "panel", 1);
-        int space = getInt(pDoc, "space", 0);
-        String key = panel + "-" + space;
-        long rt = getLong(pDoc, "read_time", 0L);
-        Document existing = powerByKey.get(key);
-        if (existing == null || rt >= getLong(existing, "read_time", 0L)) {
-          powerByKey.put(key, pDoc);
-        }
-        double v = getDouble(pDoc, "voltage", 0.0);
-        if (v > 0 && rt >= latestReadTime) {
-          latestVoltage = v;
-          latestReadTime = rt;
-        }
+      String authCode = Globals.dao.authenticateAccount(email, password);
+      if (authCode == null || authCode.isEmpty()) {
+        resp.setStatus(500);
+        resp.getWriter().write("{\"error\":\"Account created but authentication failed\"}");
+        return;
       }
-
-      if (latestVoltage == 0.0) {
-        Document hDoc = db.getCollection("hub_power_minute").find(new Document("account_id", accountId)).sort(new Document("minute", -1)).first();
-        if (hDoc != null) {
-          latestVoltage = getDouble(hDoc, "voltage", 0.0);
-        }
-      }
-
-      Map<String, Double> energyByKey = new HashMap<>();
-      for (Document eDoc : db.getCollection("energy_total").find(new Document("account_id", accountId))) {
-        int panel = getInt(eDoc, "panel", 1);
-        int space = getInt(eDoc, "space", 0);
-        double kwh = getDouble(eDoc, "watt_hours", 0.0) / 1000.0;
-        if (kwh == 0.0) {
-          kwh = getDouble(eDoc, "kwh", 0.0);
-        }
-        String key = panel + "-" + space;
-        energyByKey.put(key, energyByKey.getOrDefault(key, 0.0) + kwh);
-      }
-
-      List<Map<String, Object>> panels = new ArrayList<>();
-      List<Map<String, Object>> flatBreakers = new ArrayList<>();
-      List<Map<String, Object>> groups = new ArrayList<>();
-
-      if (cfgDoc != null) {
-        Object pList = cfgDoc.get("panels");
-        if (pList instanceof List) {
-          for (Object pObj : (List<?>) pList) {
-            if (pObj instanceof Document) {
-              Document pd = (Document) pObj;
-              Map<String, Object> pm = new LinkedHashMap<>();
-              pm.put("index", getInt(pd, "index", 1));
-              pm.put("name", String.valueOf(pd.getOrDefault("name", "Main Panel")));
-              pm.put("spaces", getInt(pd, "spaces", 30));
-              panels.add(pm);
-            }
-          }
-        }
-        Object gList = cfgDoc.get("breaker_groups");
-        if (gList instanceof List) {
-          for (Object gObj : (List<?>) gList) {
-            if (gObj instanceof Document) {
-              parseGroup((Document) gObj, "", powerByKey, energyByKey, flatBreakers, groups);
-            }
-          }
-        }
-      }
-
       Map<String, Object> out = new LinkedHashMap<>();
-      out.put("account_id", accountId);
-      out.put("voltage", latestVoltage);
-      out.put("read_time", latestReadTime);
-      out.put("panels", panels);
-      out.put("breakers", flatBreakers);
-      out.put("groups", groups);
-
-      resp.setContentType("application/json");
-      resp.setCharacterEncoding("UTF-8");
+      out.put("ok", true);
+      out.put("auth_code", authCode);
       resp.getWriter().write(DaoSerializer.toJson(out));
     } catch (Exception e) {
       resp.setStatus(500);
-      try {
-        resp.setContentType("application/json");
-        resp.getWriter().write("{\"error\":" + DaoSerializer.toJson(e.getMessage() != null ? e.getMessage() : e.toString()) + "}");
-      } catch (Exception ignored) {}
+      resp.getWriter().write("{\"error\":" + DaoSerializer.toJson(e.getMessage() != null ? e.getMessage() : e.toString()) + "}");
     }
   }
 
-  private void parseGroup(Document gDoc, String parentPath, Map<String, Document> powerByKey,
-                          Map<String, Double> energyByKey, List<Map<String, Object>> flatBreakers,
-                          List<Map<String, Object>> groups) {
-    String gName = String.valueOf(gDoc.getOrDefault("name", "Group")).trim();
-    String fullPath = parentPath.isEmpty() ? gName : (parentPath + " > " + gName);
-    double groupWatts = 0.0;
-    double groupKwh = 0.0;
-    List<Map<String, Object>> groupBreakers = new ArrayList<>();
+  private static Document getOrCreateAlertConfig(MongoDatabase db, int accountId) {
+    String id = String.valueOf(accountId);
+    Document doc = db.getCollection("alert_config").find(new Document("_id", id)).first();
+    if (doc == null) {
+      doc = db.getCollection("alert_config").find(new Document("_id", "default")).first();
+    }
+    if (doc == null) {
+      doc = new Document("_id", id)
+          .append("enabled", true)
+          .append("comTimeoutSec", 120)
+          .append("minVoltage", 108.0)
+          .append("minGridWatts", 0.0)
+          .append("cooldownMin", 15)
+          .append("ntfyUrl", "")
+          .append("webhookUrl", "")
+          .append("circuitTimers", new ArrayList<Document>());
+      db.getCollection("alert_config").replaceOne(new Document("_id", id), doc, new ReplaceOptions().upsert(true));
+    }
+    return doc;
+  }
 
-    Object bList = gDoc.get("breakers");
-    if (bList instanceof List) {
-      for (Object bObj : (List<?>) bList) {
-        if (bObj instanceof Document) {
-          Document bd = (Document) bObj;
-          int panel = getInt(bd, "panel", 1);
-          int space = getInt(bd, "space", 0);
-          String key = panel + "-" + space;
-          Document pDoc = powerByKey.get(key);
-          double watts = (pDoc != null) ? getDouble(pDoc, "power", 0.0) : 0.0;
-          double kwh = energyByKey.getOrDefault(key, 0.0);
-          String type = String.valueOf(bd.getOrDefault("type", "SINGLE_POLE"));
-          int hub = getInt(bd, "hub", 0);
-          int port = getInt(bd, "port", 0);
-          boolean isCompanionBottom = "DOUBLE_POLE_BOTTOM".equals(type) && hub == 0 && port == 0;
+  private static void runWatchdogCheck() {
+    try {
+      MongoDatabase db = getDb();
+      long now = System.currentTimeMillis();
 
-          Map<String, Object> bm = new LinkedHashMap<>();
-          bm.put("panel", panel);
-          bm.put("space", space);
-          bm.put("hub", hub);
-          bm.put("port", port);
-          bm.put("name", String.valueOf(bd.getOrDefault("name", "Breaker " + space)).trim());
-          bm.put("description", bd.get("description") != null ? String.valueOf(bd.get("description")).trim() : "");
-          bm.put("size_amps", getInt(bd, "size_amps", 20));
-          bm.put("type", type);
-          bm.put("double_power", Boolean.TRUE.equals(bd.get("double_power")));
-          bm.put("is_companion_bottom", isCompanionBottom);
-          bm.put("group", gName);
-          bm.put("group_path", fullPath);
-          bm.put("watts", watts);
-          bm.put("kwh", kwh);
+      for (Document acctDoc : db.getCollection("account").find()) {
+        int accountId = numInt(acctDoc.get("_id"), 0);
+        if (accountId <= 0) continue;
 
-          flatBreakers.add(bm);
-          groupBreakers.add(bm);
-          if (!isCompanionBottom) {
-            groupWatts += watts;
-            groupKwh += kwh;
+        Document cfg = getOrCreateAlertConfig(db, accountId);
+        if (!Boolean.TRUE.equals(cfg.get("enabled"))) continue;
+
+        int timeoutSec = numInt(cfg.get("comTimeoutSec"), 120);
+        double minVolts = numDbl(cfg.get("minVoltage"), 108.0);
+        double minWatts = numDbl(cfg.get("minGridWatts"), 0.0);
+        int cooldownMin = Math.max(1, numInt(cfg.get("cooldownMin"), 15));
+        long cooldownMs = cooldownMin * 60_000L;
+
+        double latestVoltage = 0.0;
+        double totalWatts = 0.0;
+        long latestReadTime = 0L;
+        Map<Integer, Double> spaceWatts = new HashMap<>();
+
+        for (Document pDoc : db.getCollection("breaker_power").find(new Document("account_id", accountId))) {
+          int space = numInt(pDoc.get("space"), 0);
+          double w = numDbl(pDoc.get("power"), 0.0);
+          long rt = numLong(pDoc.get("read_time"), 0L);
+          double v = numDbl(pDoc.get("voltage"), 0.0);
+          spaceWatts.put(space, w);
+          totalWatts += w;
+          if (rt > latestReadTime) latestReadTime = rt;
+          if (v > 0 && rt >= latestReadTime) latestVoltage = v;
+        }
+
+        if (latestReadTime > 0 && timeoutSec > 0) {
+          long ageSec = (now - latestReadTime) / 1000L;
+          String kCom = accountId + ":COM";
+          if (ageSec > timeoutSec) {
+            activeAlertFlags.put(kCom, true);
+            recordAndDispatch(db, cfg, accountId, "CRITICAL", "HUB_COM_LOST",
+                "Hub communication lost (" + ageSec + "s since last sample)", cooldownMs);
+          } else if (Boolean.TRUE.equals(activeAlertFlags.get(kCom))) {
+            activeAlertFlags.put(kCom, false);
+            lastAlertSentMs.remove(kCom);
+            recordAndDispatch(db, cfg, accountId, "INFO", "HUB_COM_RESTORED",
+                "Hub communication restored (" + ageSec + "s ago)", 0L);
           }
         }
-      }
-    }
 
-    Map<String, Object> gm = new LinkedHashMap<>();
-    gm.put("id", String.valueOf(gDoc.getOrDefault("_id", "")));
-    gm.put("name", gName);
-    gm.put("path", fullPath);
-    gm.put("watts", groupWatts);
-    gm.put("kwh", groupKwh);
-    gm.put("breakers", groupBreakers);
-    groups.add(gm);
+        if (latestReadTime > 0 && (now - latestReadTime) < 60_000L) {
+          if (minVolts > 0 && latestVoltage > 0) {
+            String kVolt = accountId + ":VOLT";
+            if (latestVoltage < minVolts) {
+              activeAlertFlags.put(kVolt, true);
+              recordAndDispatch(db, cfg, accountId, "CRITICAL", "GRID_VOLTAGE_LOW",
+                  String.format(Locale.US, "Grid voltage low: %.1f V (threshold %.1f V)", latestVoltage, minVolts), cooldownMs);
+            } else if (Boolean.TRUE.equals(activeAlertFlags.get(kVolt))) {
+              activeAlertFlags.put(kVolt, false);
+              lastAlertSentMs.remove(kVolt);
+              recordAndDispatch(db, cfg, accountId, "INFO", "GRID_VOLTAGE_RESTORED",
+                  String.format(Locale.US, "Grid voltage restored: %.1f V", latestVoltage), 0L);
+            }
+          }
 
-    Object subList = gDoc.get("sub_groups");
-    if (subList instanceof List) {
-      for (Object sObj : (List<?>) subList) {
-        if (sObj instanceof Document) {
-          parseGroup((Document) sObj, fullPath, powerByKey, energyByKey, flatBreakers, groups);
-        }
-      }
-    }
-  }
+          if (minWatts > 0) {
+            String kPwr = accountId + ":PWR";
+            if (totalWatts < minWatts) {
+              activeAlertFlags.put(kPwr, true);
+              recordAndDispatch(db, cfg, accountId, "WARNING", "GRID_POWER_LOW",
+                  String.format(Locale.US, "Total grid load low: %.0f W (threshold %.0f W)", totalWatts, minWatts), cooldownMs);
+            } else if (Boolean.TRUE.equals(activeAlertFlags.get(kPwr))) {
+              activeAlertFlags.put(kPwr, false);
+              lastAlertSentMs.remove(kPwr);
+              recordAndDispatch(db, cfg, accountId, "INFO", "GRID_POWER_RESTORED",
+                  String.format(Locale.US, "Total grid load restored: %.0f W", totalWatts), 0L);
+            }
+          }
 
-  private int getInt(Document d, String k, int def) {
-    Object v = d.get(k);
-    return (v instanceof Number) ? ((Number) v).intValue() : def;
-  }
+          // Phase 2: User-defined Circuit Runtime Timer Rules
+          Object timersObj = cfg.get("circuitTimers");
+          if (timersObj instanceof List) {
+            for (Object tObj : (List<?>) timersObj) {
+              if (!(tObj instanceof Document)) continue;
+              Document td = (Document) tObj;
+              if (!Boolean.TRUE.equals(td.getOrDefault("enabled", true))) continue;
 
-  private long getLong(Document d, String k, long def) {
-    Object v = d.get(k);
-    return (v instanceof Number) ? ((Number) v).longValue() : def;
-  }
-
-  private double getDouble(Document d, String k, double def) {
-    Object v = d.get(k);
-    return (v instanceof Number) ? ((Number) v).doubleValue() : def;
-  }
-}
+              String ruleId = objStr(td.get("id"));
+              int space = numInt(td.get("space"), 0);
+              String label = objStr(td.get("label")).trim();

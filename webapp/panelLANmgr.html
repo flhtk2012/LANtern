@@ -4,9 +4,10 @@
 <style>
 :root{--bg:#0f172a;--card:#1e293b;--border:#334155;--text:#f8fafc;--muted:#94a3b8;--accent:#38bdf8;--green:#22c55e;--amber:#f59e0b;--red:#ef4444}
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-body{background:var(--bg);color:var(--text);padding-bottom:40px}.wrap{max-width:920px;margin:0 auto;padding:14px}
+body{background:var(--bg);color:var(--text);padding-bottom:40px}.wrap{max-width:960px;margin:0 auto;padding:14px}
 .banner{background:#7f1d1d;border:1px solid var(--red);color:#fecaca;padding:12px 14px;border-radius:10px;margin-bottom:12px;display:none;font-weight:600}
-.hdr{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin-bottom:12px}.ver-pill{font-size:.82rem;font-weight:700;color:var(--accent);background:var(--card);border:1px solid var(--border);padding:4px 12px;border-radius:999px;white-space:nowrap}.hdr h1{font-size:1.15rem;font-weight:700}
+.hdr{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin-bottom:12px}.hdr h1{font-size:1.15rem;font-weight:700}
+.ver-pill{font-size:.82rem;font-weight:700;color:var(--accent);background:var(--card);border:1px solid var(--border);padding:4px 12px;border-radius:999px;white-space:nowrap}
 .badge{font-size:.78rem;padding:4px 10px;border-radius:999px;background:#064e3b;color:#6ee7b7;font-weight:600}.badge.warn{background:#7f1d1d;color:#fca5a5}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
 .stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px}
@@ -19,41 +20,272 @@ body{background:var(--bg);color:var(--text);padding-bottom:40px}.wrap{max-width:
 .bar-bg{height:7px;background:#0f172a;border-radius:999px;margin-top:8px;overflow:hidden}.bar-fill{height:100%;background:var(--green);transition:width .3s}
 .panel-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .slot{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:9px 11px;display:flex;justify-content:space-between;font-size:.85rem}
-label{display:block;font-size:.8rem;color:var(--muted);margin:10px 0 4px}
-input{width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:#0f172a;color:var(--text);font-size:.95rem}
-.btn{background:var(--accent);color:#0f172a;border:none;padding:10px 16px;border-radius:8px;font-weight:700;cursor:pointer;margin-top:12px;margin-right:8px}
-.btn.sec{background:#334155;color:var(--text)}.btn.danger{background:#991b1b;color:#fecaca}
-.login-box{max-width:380px;margin:60px auto;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px}
+label{display:block;font-size:.78rem;color:var(--muted);margin:8px 0 4px}
+input,select{width:100%;padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:#0f172a;color:var(--text);font-size:.9rem}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid4{display:grid;grid-template-columns:2fr 1fr 1.4fr 1fr 1fr 1.3fr auto;gap:6px;align-items:end;margin-top:8px}
+@media(max-width:720px){.grid4{grid-template-columns:1fr 1fr}}
+.btn{background:var(--accent);color:#0f172a;border:none;padding:9px 14px;border-radius:8px;font-weight:700;cursor:pointer;margin-top:10px;margin-right:6px;font-size:.86rem}
+.btn.sec{background:#334155;color:var(--text)}.btn.danger{background:#991b1b;color:#fecaca}.btn.sm{padding:6px 10px;margin-top:0;font-size:.78rem}
+.login-box{max-width:400px;margin:60px auto;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px}
 .pill{font-size:.72rem;padding:2px 8px;border-radius:6px;font-weight:700}.CRITICAL{background:#991b1b;color:#fecaca}.WARNING{background:#92400e;color:#fde68a}.INFO{background:#065f46;color:#a7f3d0}
+pre{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:10px;font-size:.8rem;overflow-x:auto;color:#a7f3d0;margin-top:8px}
 </style></head><body>
-<div id="loginView" class="login-box" style="display:none"><h2 style="margin-bottom:12px">Lantern Panel Manager</h2>
-<label>Email</label><input id="email" type="email" placeholder="you@example.com">
-<label>Password</label><input id="pass" type="password" placeholder="Local server password">
-<button class="btn" style="width:100%" onclick="doLogin()">Sign In</button><div id="loginErr" style="color:var(--red);margin-top:10px;font-size:.85rem"></div></div>
-<div id="appView" class="wrap" style="display:none"><div id="topBanner" class="banner"></div>
-<div class="hdr"><div style="justify-self:start"><h1 id="panelTitle">Fl Main</h1><div id="lastSeen" style="font-size:.78rem;color:var(--muted)">Connecting...</div></div><div class="ver-pill" style="justify-self:center">LANtern v__APP_VERSION__</div>
-<div style="display:flex;gap:8px;align-items:center;justify-self:end"><span id="statusBadge" class="badge">LIVE</span><button class="btn sec" style="margin:0;padding:6px 10px;font-size:.78rem" onclick="logout()">Sign Out</button></div></div>
-<div class="stats"><div class="stat"><div class="lbl">Live Load</div><div class="val" id="totWatts">0 W</div></div>
-<div class="stat"><div class="lbl">Grid Voltage</div><div class="val" id="gridVolts">0.0 V</div></div>
-<div class="stat"><div class="lbl">Today Energy</div><div class="val" id="totKwh">0.00 kWh</div></div></div>
-<div class="tabs"><button class="tab active" onclick="setTab('breakers',this)">Breakers</button><button class="tab" onclick="setTab('groups',this)">Groups</button><button class="tab" onclick="setTab('panel',this)">Panel Layout</button><button class="tab" onclick="setTab('energy',this)">Energy</button><button class="tab" id="alertsTabBtn" onclick="setTab('alerts',this)">Alerts</button></div>
-<div id="tabContent"></div></div>
+
+<div id="loginView" class="login-box" style="display:none">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+    <h2 id="authTitle">Lantern Panel Manager</h2>
+    <span class="ver-pill">LANtern v__APP_VERSION__</span>
+  </div>
+  <label>Email</label><input id="email" type="email" placeholder="you@example.com">
+  <label>Password</label><input id="pass" type="password" placeholder="Local server password">
+  <button id="authSubmitBtn" class="btn" style="width:100%" onclick="submitAuth()">Sign In</button>
+  <button id="authToggleBtn" class="btn sec" style="width:100%" onclick="toggleAuthMode()">Create New Account</button>
+  <div id="loginErr" style="color:var(--red);margin-top:10px;font-size:.85rem"></div>
+</div>
+
+<div id="appView" class="wrap" style="display:none">
+  <div id="topBanner" class="banner"></div>
+  <div class="hdr">
+    <div style="justify-self:start"><h1 id="panelTitle">Main Panel</h1><div id="lastSeen" style="font-size:.78rem;color:var(--muted)">Connecting...</div></div>
+    <div class="ver-pill" style="justify-self:center">LANtern v__APP_VERSION__</div>
+    <div style="display:flex;gap:8px;align-items:center;justify-self:end"><span id="statusBadge" class="badge">LIVE</span><button class="btn sec sm" onclick="logout()">Sign Out</button></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="lbl">Live Load</div><div class="val" id="totWatts">0 W</div></div>
+    <div class="stat"><div class="lbl">Grid Voltage</div><div class="val" id="gridVolts">0.0 V</div></div>
+    <div class="stat"><div class="lbl">Today Energy</div><div class="val" id="totKwh">0.00 kWh</div></div>
+  </div>
+  <div class="tabs">
+    <button class="tab active" onclick="setTab('breakers',this)">Breakers</button>
+    <button class="tab" onclick="setTab('groups',this)">Groups</button>
+    <button class="tab" onclick="setTab('panel',this)">Panel Layout</button>
+    <button class="tab" onclick="setTab('energy',this)">Energy</button>
+    <button class="tab" id="alertsTabBtn" onclick="setTab('alerts',this)">Alerts</button>
+    <button class="tab" onclick="setTab('setup',this)">Panel Setup</button>
+  </div>
+  <div id="tabContent"></div>
+</div>
+
 <script>
-let authCode=localStorage.getItem('lantern_ac')||'',curTab='breakers',sortMode='watts',lastData=null,cfgLoaded=false;
-function init(){if(!authCode){document.getElementById('loginView').style.display='block';return}document.getElementById('appView').style.display='block';fetchData();setInterval(fetchData,2000)}
-async function doLogin(){const u=document.getElementById('email').value.trim(),p=document.getElementById('pass').value;try{const r=await fetch('/currentmonitor/auth',{headers:{'Authorization':'Basic '+btoa(u+':'+p)}});if(!r.ok){document.getElementById('loginErr').textContent='Invalid login ('+r.status+')';return}const j=await r.json();authCode=j.auth_code;localStorage.setItem('lantern_ac',authCode);document.getElementById('loginView').style.display='none';document.getElementById('appView').style.display='block';fetchData();setInterval(fetchData,2000)}catch(e){document.getElementById('loginErr').textContent=e.message}}
+let authCode=localStorage.getItem('lantern_ac')||'',curTab='breakers',sortMode='watts',lastData=null,formLock=false,isRegister=false;
+let editBreakers=[],editTimers=[];
+
+function toggleAuthMode(){
+  isRegister=!isRegister;
+  document.getElementById('authTitle').textContent=isRegister?'Create Local Account':'Lantern Panel Manager';
+  document.getElementById('authSubmitBtn').textContent=isRegister?'Register & Sign In':'Sign In';
+  document.getElementById('authToggleBtn').textContent=isRegister?'Back to Sign In':'Create New Account';
+  document.getElementById('loginErr').textContent='';
+}
+
+function init(){
+  if(!authCode){document.getElementById('loginView').style.display='block';return}
+  document.getElementById('appView').style.display='block';
+  fetchData();setInterval(fetchData,2000);
+}
+
+async function submitAuth(){
+  const u=document.getElementById('email').value.trim(),p=document.getElementById('pass').value;
+  const errEl=document.getElementById('loginErr');
+  errEl.textContent='';
+  try{
+    let r;
+    if(isRegister){
+      r=await fetch('/currentmonitor/panel_lan_data?action=register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:u,password:p})});
+    }else{
+      r=await fetch('/currentmonitor/auth',{headers:{'Authorization':'Basic '+btoa(u+':'+p)}});
+    }
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.auth_code){errEl.textContent=j.error||('Login failed ('+r.status+')');return}
+    authCode=j.auth_code;localStorage.setItem('lantern_ac',authCode);
+    document.getElementById('loginView').style.display='none';
+    document.getElementById('appView').style.display='block';
+    fetchData();setInterval(fetchData,2000);
+  }catch(e){errEl.textContent=e.message}
+}
+
 function logout(){localStorage.removeItem('lantern_ac');location.reload()}
-function setTab(t,el){curTab=t;document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));el.classList.add('active');if(t==='alerts')cfgLoaded=false;render()}
-async function fetchData(){try{const r=await fetch('/currentmonitor/panel_lan_data',{headers:{'auth_code':authCode}});if(r.status===401){logout();return}const d=await r.json();if(d.error)return;lastData=d;document.getElementById('panelTitle').textContent=d.panelName||'Fl Main';document.getElementById('totWatts').textContent=Math.round(d.totalWatts)+' W';document.getElementById('gridVolts').textContent=Number(d.voltage).toFixed(1)+' V';document.getElementById('totKwh').textContent=Number(d.totalDayKwh).toFixed(2)+' kWh';const st=d.alertState||{},banner=document.getElementById('topBanner'),badge=document.getElementById('statusBadge');let msgs=[];if(st.comLost)msgs.push('HUB COM LOST (last seen '+d.ageSec+'s ago)');if(st.voltLow)msgs.push('GRID VOLTAGE LOW ('+Number(d.voltage).toFixed(1)+' V)');if(st.pwrLow)msgs.push('GRID POWER LOW ('+Math.round(d.totalWatts)+' W)');if(msgs.length>0){banner.style.display='block';banner.textContent='ALERT: '+msgs.join(' | ');badge.textContent='ALERT';badge.className='badge warn'}else{banner.style.display='none';badge.textContent=d.ageSec>=0?('LIVE ('+d.ageSec+'s)'):'LIVE';badge.className='badge'}document.getElementById('lastSeen').textContent=d.ageSec>=0?('Last hub sample: '+d.ageSec+'s ago'):'Waiting for hub sample...';const histCnt=(d.alertHistory||[]).length;document.getElementById('alertsTabBtn').textContent=histCnt>0?('Alerts ('+histCnt+')'):'Alerts';if(curTab!=='alerts'||!cfgLoaded)render()}catch(e){}}
-function render(){if(!lastData)return;const el=document.getElementById('tabContent'),ab=(lastData.breakers||[]).filter(b=>!b.isBottom),maxW=Math.max(100,...ab.map(b=>b.watts));
-if(curTab==='breakers'){const list=[...ab].sort((a,b)=>sortMode==='watts'?(b.watts-a.watts):(a.space-b.space));let h='<div style="margin-bottom:10px;display:flex;gap:8px"><button class="btn '+(sortMode==='watts'?'':'sec')+'" style="margin:0;padding:6px 12px;font-size:.8rem" onclick="sortMode=\'watts\';render()">Sort: Power</button><button class="btn '+(sortMode==='space'?'':'sec')+'" style="margin:0;padding:6px 12px;font-size:.8rem" onclick="sortMode=\'space\';render()">Sort: Space #</button></div>';for(const b of list){const pct=Math.min(100,Math.round((b.watts/maxW)*100)),col=b.watts>2000?'var(--red)':(b.watts>500?'var(--amber)':'var(--green)');h+='<div class="card"><div class="row"><div><strong>'+b.name+'</strong> <span style="color:var(--muted);font-size:.8rem">#'+b.space+' • '+b.amps+'A • '+b.group+'</span></div><div style="font-weight:700;font-size:1.05rem">'+Math.round(b.watts)+' W</div></div><div class="bar-bg"><div class="bar-fill" style="width:'+pct+'%;background:'+col+'"></div></div></div>'}el.innerHTML=h}
-else if(curTab==='groups'){const m={};for(const b of ab){if(!m[b.group])m[b.group]={watts:0,kwh:0,count:0};m[b.group].watts+=b.watts;m[b.group].kwh=Math.max(m[b.group].kwh,b.dayKwh);m[b.group].count++}let h='';for(const[g,info]of Object.entries(m).sort((a,b)=>b[1].watts-a[1].watts)){h+='<div class="card"><div class="row"><div><strong>'+g+'</strong> <span style="color:var(--muted);font-size:.8rem">('+info.count+' circuits)</span></div><div style="text-align:right"><strong>'+Math.round(info.watts)+' W</strong><div style="font-size:.78rem;color:var(--muted)">'+info.kwh.toFixed(2)+' kWh today</div></div></div></div>'}el.innerHTML=h}
-else if(curTab==='panel'){const bs={};for(const b of(lastData.breakers||[]))bs[b.space]=b;let h='<div class="panel-grid">';for(let s=1;s<=30;s++){const b=bs[s];h+='<div class="slot"><span><strong>'+s+'</strong> '+(b?b.name:'<span style="color:var(--muted)">Empty</span>')+'</span><span>'+(b&&!b.isBottom?(Math.round(b.watts)+' W'):(b?'240V':''))+'</span></div>'}el.innerHTML=h+'</div>'}
-else if(curTab==='energy'){const list=[...ab].sort((a,b)=>b.dayKwh-a.dayKwh);let h='';for(const b of list){h+='<div class="card"><div class="row"><div><strong>'+b.name+'</strong> <span style="color:var(--muted);font-size:.8rem">#'+b.space+'</span></div><div style="text-align:right"><strong>'+b.dayKwh.toFixed(2)+' kWh</strong> <span style="color:var(--muted);font-size:.8rem">today</span></div></div></div>'}el.innerHTML=h}
-else if(curTab==='alerts'){cfgLoaded=true;const c=lastData.alertConfig||{};let h='<div class="card"><h3 style="margin-bottom:8px">Watchdog & Grid Thresholds</h3><label>Hub Com Timeout (seconds)</label><input id="cfgTimeout" type="number" value="'+(c.comTimeoutSec||120)+'"><label>Min Grid Voltage (V — 0 to disable)</label><input id="cfgVolts" type="number" step="0.1" value="'+(c.minVoltage??108.0)+'"><label>Min Grid Power (W — 0 to disable)</label><input id="cfgWatts" type="number" step="1" value="'+(c.minGridWatts??0)+'"><label>Cooldown (minutes)</label><input id="cfgCooldown" type="number" value="'+(c.cooldownMin||15)+'"><label>ntfy Push URL</label><input id="cfgNtfy" type="text" placeholder="https://ntfy.sh" value="'+(c.ntfyUrl||'')+'"><label>Webhook URL</label><input id="cfgWebhook" type="text" placeholder="https://..." value="'+(c.webhookUrl||'')+'"><div><button class="btn" onclick="saveAlerts()">Save Settings</button><button class="btn sec" onclick="testAlert()">Send Test Alert</button></div><div id="alertSaveMsg" style="margin-top:8px;font-size:.85rem;color:var(--green)"></div></div><div class="card"><div class="row" style="margin-bottom:10px"><h3>Alert History</h3><button class="btn danger" style="margin:0;padding:5px 10px;font-size:.78rem" onclick="clearAlerts()">Clear Log</button></div>';const hist=lastData.alertHistory||[];if(hist.length===0){h+='<div style="color:var(--muted);font-size:.88rem">No alerts logged yet.</div>'}else{for(const x of hist){h+='<div style="border-top:1px solid var(--border);padding:8px 0"><div class="row"><span class="pill '+x.severity+'">'+x.type+'</span><span style="font-size:.78rem;color:var(--muted)">'+x.time+'</span></div><div style="margin-top:4px;font-size:.9rem">'+x.message+'</div></div>'}}el.innerHTML=h+'</div>'}}
-async function saveAlerts(){const r=await fetch('/currentmonitor/panel_lan_data',{method:'POST',headers:{'auth_code':authCode,'Content-Type':'application/json'},body:JSON.stringify({action:'save_alerts',enabled:true,comTimeoutSec:Number(document.getElementById('cfgTimeout').value||120),minVoltage:Number(document.getElementById('cfgVolts').value||0),minGridWatts:Number(document.getElementById('cfgWatts').value||0),cooldownMin:Number(document.getElementById('cfgCooldown').value||15),ntfyUrl:document.getElementById('cfgNtfy').value.trim(),webhookUrl:document.getElementById('cfgWebhook').value.trim()})});document.getElementById('alertSaveMsg').textContent=r.ok?'Saved to MongoDB!':'Save failed'}
-async function testAlert(){await fetch('/currentmonitor/panel_lan_data',{method:'POST',headers:{'auth_code':authCode,'Content-Type':'application/json'},body:JSON.stringify({action:'test_alert'})});cfgLoaded=false;fetchData()}
-async function clearAlerts(){await fetch('/currentmonitor/panel_lan_data',{method:'POST',headers:{'auth_code':authCode,'Content-Type':'application/json'},body:JSON.stringify({action:'clear_alerts'})});cfgLoaded=false;fetchData()}
+
+function setTab(t,el){
+  curTab=t;
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active');
+  formLock=false;
+  render();
+}
+
+async function fetchData(){
+  try{
+    const r=await fetch('/currentmonitor/panel_lan_data',{headers:{'auth_code':authCode}});
+    if(r.status===401){logout();return}
+    const d=await r.json();
+    if(d.error)return;
+    lastData=d;
+    document.getElementById('panelTitle').textContent=d.panelName||'Main Panel';
+    document.getElementById('totWatts').textContent=Math.round(d.totalWatts)+' W';
+    document.getElementById('gridVolts').textContent=Number(d.voltage).toFixed(1)+' V';
+    document.getElementById('totKwh').textContent=Number(d.totalDayKwh).toFixed(2)+' kWh';
+    const st=d.alertState||{},banner=document.getElementById('topBanner'),badge=document.getElementById('statusBadge');
+    let msgs=[];
+    if(st.comLost)msgs.push('HUB COM LOST (last seen '+d.ageSec+'s ago)');
+    if(st.voltLow)msgs.push('GRID VOLTAGE LOW ('+Number(d.voltage).toFixed(1)+' V)');
+    if(st.pwrLow)msgs.push('GRID POWER LOW ('+Math.round(d.totalWatts)+' W)');
+    if((st.trippedTimers||[]).length>0)msgs.push('CIRCUIT TIMER EXCEEDED ('+st.trippedTimers.length+' active)');
+    if(msgs.length>0){banner.style.display='block';banner.textContent='ALERT: '+msgs.join(' | ');badge.textContent='ALERT';badge.className='badge warn'}
+    else{banner.style.display='none';badge.textContent=d.ageSec>=0?('LIVE ('+d.ageSec+'s)'):'LIVE';badge.className='badge'}
+    document.getElementById('lastSeen').textContent=d.ageSec>=0?('Last hub sample: '+d.ageSec+'s ago'):'Waiting for hub sample...';
+    const histCnt=(d.alertHistory||[]).length;
+    document.getElementById('alertsTabBtn').textContent=histCnt>0?('Alerts ('+histCnt+')'):'Alerts';
+    if((curTab!=='alerts'&&curTab!=='setup')||!formLock)render();
+  }catch(e){}
+}
+
+function escHtml(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+
+function render(){
+  if(!lastData)return;
+  const el=document.getElementById('tabContent'),ab=(lastData.breakers||[]).filter(b=>!b.isBottom),maxW=Math.max(100,...ab.map(b=>b.watts));
+
+  if(curTab==='breakers'){
+    if(ab.length===0){el.innerHTML='<div class="card">No breakers configured yet. Click the <strong>Panel Setup</strong> tab to add your panel circuits!</div>';return}
+    const list=[...ab].sort((a,b)=>sortMode==='watts'?(b.watts-a.watts):(a.space-b.space));
+    let h='<div style="margin-bottom:10px;display:flex;gap:8px"><button class="btn sm '+(sortMode==='watts'?'':'sec')+'" onclick="sortMode=\'watts\';render()">Sort: Power</button><button class="btn sm '+(sortMode==='space'?'':'sec')+'" onclick="sortMode=\'space\';render()">Sort: Space #</button></div>';
+    for(const b of list){
+      const pct=Math.min(100,Math.round((b.watts/maxW)*100)),col=b.watts>2000?'var(--red)':(b.watts>500?'var(--amber)':'var(--green)');
+      h+='<div class="card"><div class="row"><div><strong>'+escHtml(b.name)+'</strong> <span style="color:var(--muted);font-size:.8rem">#'+b.space+' • '+b.amps+'A • '+escHtml(b.group)+'</span></div><div style="font-weight:700;font-size:1.05rem">'+Math.round(b.watts)+' W</div></div><div class="bar-bg"><div class="bar-fill" style="width:'+pct+'%;background:'+col+'"></div></div></div>';
+    }
+    el.innerHTML=h;
+  }
+  else if(curTab==='groups'){
+    const m={};
+    for(const b of ab){if(!m[b.group])m[b.group]={watts:0,kwh:0,count:0};m[b.group].watts+=b.watts;m[b.group].kwh+=b.dayKwh;m[b.group].count++}
+    let h='';
+    for(const[g,info]of Object.entries(m).sort((a,b)=>b[1].watts-a[1].watts)){
+      h+='<div class="card"><div class="row"><div><strong>'+escHtml(g)+'</strong> <span style="color:var(--muted);font-size:.8rem">('+info.count+' circuits)</span></div><div style="text-align:right"><strong>'+Math.round(info.watts)+' W</strong><div style="font-size:.78rem;color:var(--muted)">'+info.kwh.toFixed(2)+' kWh today</div></div></div></div>';
+    }
+    el.innerHTML=h||'<div class="card">No groups yet.</div>';
+  }
+  else if(curTab==='panel'){
+    const bs={},spaces=lastData.panelSpaces||30;
+    for(const b of(lastData.breakers||[]))bs[b.space]=b;
+    let h='<div class="panel-grid">';
+    for(let s=1;s<=spaces;s++){
+      const b=bs[s];
+      h+='<div class="slot"><span><strong>'+s+'</strong> '+(b?escHtml(b.name):'<span style="color:var(--muted)">Empty</span>')+'</span><span>'+(b&&!b.isBottom?(Math.round(b.watts)+' W'):(b?'240V':''))+'</span></div>';
+    }
+    el.innerHTML=h+'</div>';
+  }
+  else if(curTab==='energy'){
+    const list=[...ab].sort((a,b)=>b.dayKwh-a.dayKwh);
+    let h='';
+    for(const b of list){
+      h+='<div class="card"><div class="row"><div><strong>'+escHtml(b.name)+'</strong> <span style="color:var(--muted);font-size:.8rem">#'+b.space+'</span></div><div style="text-align:right"><strong>'+b.dayKwh.toFixed(2)+' kWh</strong> <span style="color:var(--muted);font-size:.8rem">today</span></div></div></div>';
+    }
+    el.innerHTML=h||'<div class="card">No energy records yet.</div>';
+  }
+  else if(curTab==='alerts'){
+    if(!formLock){
+      const c=lastData.alertConfig||{};
+      editTimers=JSON.parse(JSON.stringify(c.circuitTimers||[]));
+      formLock=true;
+    }
+    const c=lastData.alertConfig||{};
+    let h='<div class="card"><h3 style="margin-bottom:6px">Grid & Hub Watchdog Thresholds</h3><div class="grid2">';
+    h+='<div><label>Hub Com Timeout (seconds)</label><input id="cfgTimeout" type="number" value="'+(c.comTimeoutSec||120)+'"></div>';
+    h+='<div><label>Repeat Cooldown (minutes)</label><input id="cfgCooldown" type="number" value="'+(c.cooldownMin||15)+'"></div>';
+    h+='<div><label>Min Grid Voltage (V — 0 disables)</label><input id="cfgVolts" type="number" step="0.1" value="'+(c.minVoltage??108.0)+'"></div>';
+    h+='<div><label>Min Grid Power (W — 0 disables)</label><input id="cfgWatts" type="number" step="1" value="'+(c.minGridWatts??0)+'"></div>';
+    h+='<div><label>ntfy Push URL</label><input id="cfgNtfy" type="text" placeholder="https://ntfy.sh" value="'+escHtml(c.ntfyUrl||'')+'"></div>';
+    h+='<div><label>Optional Webhook URL</label><input id="cfgWebhook" type="text" placeholder="https://..." value="'+escHtml(c.webhookUrl||'')+'"></div></div></div>';
+
+    h+='<div class="card"><div class="row"><h3>Circuit Runtime Timers (Stovetop, Oven, Sump Pump, etc.)</h3><button class="btn sm" onclick="addTimerRule()">+ Add Timer Rule</button></div>';
+    h+='<div style="font-size:.8rem;color:var(--muted);margin-top:4px">Alerts via ntfy if a circuit stays at or above the Active Watts threshold continuously longer than Max Minutes.</div>';
+    if(editTimers.length===0){
+      h+='<div style="color:var(--muted);font-size:.86rem;margin-top:10px">No circuit timer rules yet. Click <strong>+ Add Timer Rule</strong> above.</div>';
+    }else{
+      editTimers.forEach((t,idx)=>{
+        let opts='';
+        for(const b of ab){
+          opts+='<option value="'+b.space+'" '+(Number(t.space)===Number(b.space)?'selected':'')+'>#'+b.space+' — '+escHtml(b.name)+'</option>';
+        }
+        if(!opts)opts='<option value="'+(t.space||1)+'">Space #'+(t.space||1)+'</option>';
+        h+='<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:8px" class="grid4">';
+        h+='<div><label>Circuit</label><select onchange="editTimers['+idx+'].space=Number(this.value);editTimers['+idx+'].label=this.options[this.selectedIndex].text.split(\' — \')[1]||this.options[this.selectedIndex].text">'+opts+'</select></div>';
+        h+='<div><label>Active &ge; W</label><input type="number" value="'+(t.minWatts??50)+'" onchange="editTimers['+idx+'].minWatts=Number(this.value)"></div>';
+        h+='<div><label>Max Run (min)</label><input type="number" value="'+(t.maxMinutes??30)+'" onchange="editTimers['+idx+'].maxMinutes=Number(this.value)"></div>';
+        h+='<div><label>Cooldown (m)</label><input type="number" value="'+(t.cooldownMin??15)+'" onchange="editTimers['+idx+'].cooldownMin=Number(this.value)"></div>';
+        h+='<div><label>Notify OFF</label><select onchange="editTimers['+idx+'].notifyOff=(this.value===\'1\')"><option value="1" '+(t.notifyOff?'selected':'')+'>Yes</option><option value="0" '+(!t.notifyOff?'selected':'')+'>No</option></select></div>';
+        h+='<div><label>Status</label><select onchange="editTimers['+idx+'].enabled=(this.value===\'1\')"><option value="1" '+(t.enabled!==false?'selected':'')+'>Enabled</option><option value="0" '+(t.enabled===false?'selected':'')+'>Paused</option></select></div>';
+        h+='<div><button class="btn danger sm" onclick="editTimers.splice('+idx+',1);render()">X</button></div></div>';
+      });
+    }
+    h+='<div style="margin-top:12px"><button class="btn" onclick="saveAlerts()">Save All Alert Settings</button><button class="btn sec" onclick="testAlert()">Send Test Push</button><span id="alertSaveMsg" style="margin-left:10px;font-size:.85rem;color:var(--green)"></span></div></div>';
+
+    h+='<div class="card"><div class="row" style="margin-bottom:10px"><h3>Alert History</h3><button class="btn danger sm" onclick="clearAlerts()">Clear Log</button></div>';
+    const hist=lastData.alertHistory||[];
+    if(hist.length===0){h+='<div style="color:var(--muted);font-size:.88rem">No alerts logged yet.</div>'}
+    else{for(const x of hist){h+='<div style="border-top:1px solid var(--border);padding:8px 0"><div class="row"><span class="pill '+x.severity+'">'+escHtml(x.type)+'</span><span style="font-size:.78rem;color:var(--muted)">'+escHtml(x.time)+'</span></div><div style="margin-top:4px;font-size:.9rem">'+escHtml(x.message)+'</div></div>'}}
+    el.innerHTML=h+'</div>';
+  }
+  else if(curTab==='setup'){
+    if(!formLock){
+      editBreakers=JSON.parse(JSON.stringify(ab));
+      formLock=true;
+    }
+    let h='<div class="card"><h3 style="margin-bottom:6px">Panel & Breaker Configuration</h3><div class="grid2">';
+    h+='<div><label>Panel Name</label><input id="setupPanelName" type="text" value="'+escHtml(lastData.panelName||'Main Panel')+'"></div>';
+    h+='<div><label>Total Panel Spaces</label><input id="setupPanelSpaces" type="number" min="2" max="60" value="'+(lastData.panelSpaces||30)+'"></div></div>';
+
+    h+='<div class="row" style="margin-top:14px"><h4>Circuits ('+editBreakers.length+')</h4><button class="btn sm" onclick="addBreakerRow()">+ Add Breaker</button></div>';
+    editBreakers.forEach((b,idx)=>{
+      const is240=(b.type==='DOUBLE_POLE_TOP_ONE_CT'||b.type==='DOUBLE_POLE_TOP');
+      h+='<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:8px" class="grid4">';
+      h+='<div><label>Breaker Name</label><input type="text" value="'+escHtml(b.name)+'" onchange="editBreakers['+idx+'].name=this.value"></div>';
+      h+='<div><label>Space #</label><input type="number" min="1" max="60" value="'+b.space+'" onchange="editBreakers['+idx+'].space=Number(this.value)"></div>';
+      h+='<div><label>Pole Type</label><select onchange="editBreakers['+idx+'].type=this.value"><option value="SINGLE_POLE" '+(!is240?'selected':'')+'>120V Single</option><option value="DOUBLE_POLE_TOP_ONE_CT" '+(is240?'selected':'')+'>240V Double (1 CT)</option></select></div>';
+      h+='<div><label>Amps</label><input type="number" value="'+(b.amps||20)+'" onchange="editBreakers['+idx+'].amps=Number(this.value)"></div>';
+      h+='<div><label>Hub / Port</label><div style="display:flex;gap:4px"><input type="number" min="0" value="'+(b.hub||0)+'" title="Hub #" onchange="editBreakers['+idx+'].hub=Number(this.value)"><input type="number" min="1" max="15" value="'+(b.port||1)+'" title="CT Port #" onchange="editBreakers['+idx+'].port=Number(this.value)"></div></div>';
+      h+='<div><label>Group</label><input type="text" value="'+escHtml(b.group||'General')+'" onchange="editBreakers['+idx+'].group=this.value"></div>';
+      h+='<div><button class="btn danger sm" onclick="editBreakers.splice('+idx+',1);render()">X</button></div></div>';
+    });
+    h+='<div style="margin-top:14px"><button class="btn" onclick="savePanelSetup()">Save Panel & Breakers</button><span id="setupSaveMsg" style="margin-left:10px;font-size:.85rem;color:var(--green)"></span></div></div>';
+
+    const hubCfg=JSON.stringify({host:location.hostname,port:Number(location.port||80),auth_code:lastData.authCode||authCode,hub:0},null,2);
+    h+='<div class="card"><h3>Raspberry Pi Hub config.json Helper</h3><div style="font-size:.82rem;color:var(--muted);margin-top:4px">Paste this into <code>/opt/currentmonitor/config.json</code> on your Raspberry Pi hub so it posts directly to this server (no Bluetooth required):</div><pre>'+escHtml(hubCfg)+'</pre></div>';
+    el.innerHTML=h;
+  }
+}
+
+function addTimerRule(){
+  const ab=(lastData&&lastData.breakers||[]).filter(b=>!b.isBottom);
+  const first=ab[0]||{space:1,name:'Circuit 1'};
+  editTimers.push({id:Math.random().toString(36).slice(2,10),enabled:true,space:first.space,label:first.name,minWatts:50,maxMinutes:30,cooldownMin:15,notifyOff:true});
+  render();
+}
+
+function addBreakerRow(){
+  const nextSpace=editBreakers.length>0?Math.max(...editBreakers.map(b=>b.space))+1:1;
+  const nextPort=editBreakers.length>0?Math.min(15,Math.max(...editBreakers.map(b=>b.port))+1):1;
+  editBreakers.push({name:'Circuit '+nextSpace,space:nextSpace,type:'SINGLE_POLE',amps:20,hub:0,port:nextPort,group:'General'});
+  render();
+}
+
+async function savePanelSetup(){
+  const msg=document.getElementById('setupSaveMsg');
+  msg.textContent='Saving...';
+  const r=await fetch('/currentmonitor/panel_lan_data',{method:'POST',headers:{'auth_code':authCode,'Content-Type':'application/json'},body:JSON.stringify({action:'save_panel',panelName:document.getElementById('setupPanelName').value.trim(),panelSpaces:Number(document.getElementById('setupPanelSpaces').value||30),breakers:editBreakers})});
+  if(r.ok){msg.textContent='Panel saved!';formLock=false;fetchData()}else{msg.textContent='Save failed'}
+}
+
+async function saveAlerts(){
+  const msg=document.getElementById('alertSaveMsg');
+  msg.textContent='Saving...';
+  const r=await fetch('/currentmonitor/panel_lan_data',{method:'POST',headers:{'auth_code':authCode,'Content-Type':'application/json'},body:JSON.stringify({action:'save_alerts',enabled:true,comTimeoutSec:Number(document.getElementById('cfgTimeout').value||120),minVoltage:Number(document.getElementById('cfgVolts').value||0),minGridWatts:Number(document.getElementById('cfgWatts').value||0),cooldownMin:Number(document.getElementById('cfgCooldown').value||15),ntfyUrl:document.getElementById('cfgNtfy').value.trim(),webhookUrl:document.getElementById('cfgWebhook').value.trim(),circuitTimers:editTimers})});
+  if(r.ok){msg.textContent='Saved to MongoDB!';formLock=false;fetchData()}else{msg.textContent='Save failed'}
+}
+
+async function testAlert(){await fetch('/currentmonitor/panel_lan_data',{method:'POST',headers:{'auth_code':authCode,'Content-Type':'application/json'},body:JSON.stringify({action:'test_alert'})});formLock=false;fetchData()}
+async function clearAlerts(){await fetch('/currentmonitor/panel_lan_data',{method:'POST',headers:{'auth_code':authCode,'Content-Type':'application/json'},body:JSON.stringify({action:'clear_alerts'})});formLock=false;fetchData()}
 init();
 </script></body></html>
-
