@@ -229,3 +229,410 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
               String ruleId = objStr(td.get("id"));
               int space = numInt(td.get("space"), 0);
               String label = objStr(td.get("label")).trim();
+              String label = objStr(td.get("label")).trim();
+              if (label.isEmpty()) label = "Space #" + space;
+              double threshW = numDbl(td.get("minWatts"), 50.0);
+              int maxMin = Math.max(1, numInt(td.get("maxMinutes"), 30));
+              int rCoolMin = Math.max(1, numInt(td.get("cooldownMin"), cooldownMin));
+              boolean notifyOff = Boolean.TRUE.equals(td.get("notifyOff"));
+
+              String tKey = accountId + ":TMR:" + ruleId;
+              double curW = spaceWatts.getOrDefault(space, 0.0);
+
+              if (curW >= threshW) {
+                long since = circuitActiveSinceMs.computeIfAbsent(tKey, k -> now);
+                long runSec = (now - since) / 1000L;
+                if (runSec >= maxMin * 60L) {
+                  circuitTimerTripped.put(tKey, true);
+                  long runMin = runSec / 60L;
+                  recordAndDispatch(db, cfg, accountId, "WARNING", "CIRCUIT_TIMER_EXCEEDED",
+                      String.format(Locale.US, "%s (#%d) active for %d min at %.0f W (limit %d min)",
+                          label, space, runMin, curW, maxMin),
+                      rCoolMin * 60_000L);
+                }
+              } else {
+                circuitActiveSinceMs.remove(tKey);
+                if (Boolean.TRUE.equals(circuitTimerTripped.remove(tKey))) {
+                  lastAlertSentMs.remove(accountId + ":CIRCUIT_TIMER_EXCEEDED:" + label);
+                  if (notifyOff) {
+                    recordAndDispatch(db, cfg, accountId, "INFO", "CIRCUIT_TIMER_CLEARED",
+                        String.format(Locale.US, "%s (#%d) turned OFF (%.0f W)", label, space, curW), 0L);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    } catch (Exception ignored) {}
+  }
+
+  private static void recordAndDispatch(MongoDatabase db, Document cfg, int accountId,
+                                        String severity, String type, String message, long cooldownMs) {
+    long now = System.currentTimeMillis();
+    String rateKey = accountId + ":" + type + ":" + message.split("\\(")[0].trim();
+    Long prev = lastAlertSentMs.get(rateKey);
+    if (cooldownMs > 0 && prev != null && (now - prev) < cooldownMs) {
+      return;
+    }
+    lastAlertSentMs.put(rateKey, now);
+
+    String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date(now));
+    Document entry = new Document("account_id", accountId)
+        .append("ts", now)
+        .append("time", ts)
+        .append("severity", severity)
+        .append("type", type)
+        .append("message", message);
+    db.getCollection("alert_history").insertOne(entry);
+
+    String ntfyUrl = objStr(cfg.get("ntfyUrl")).trim();
+    if (!ntfyUrl.isEmpty()) {
+      String prio = "CRITICAL".equals(severity) ? "urgent" : ("WARNING".equals(severity) ? "high" : "default");
+      String tags = "CRITICAL".equals(severity) ? "rotating_light" : ("WARNING".equals(severity) ? "warning" : "white_check_mark");
+      sendHttpPost(ntfyUrl, "text/plain", "Lantern: " + type, prio, tags, message);
+    }
+
+    String webhookUrl = objStr(cfg.get("webhookUrl")).trim();
+    if (!webhookUrl.isEmpty()) {
+      String json = "{\"severity\":\"" + esc(severity) + "\",\"type\":\"" + esc(type) +
+          "\",\"time\":\"" + esc(ts) + "\",\"message\":\"" + esc(message) + "\"}";
+      sendHttpPost(webhookUrl, "application/json", null, null, null, json);
+    }
+  }
+
+  private static void sendHttpPost(String targetUrl, String contentType, String title, String priority, String tags, String body) {
+    try {
+      HttpURLConnection conn = (HttpURLConnection) new URL(targetUrl).openConnection();
+      conn.setRequestMethod("POST");
+      conn.setConnectTimeout(5000);
+      conn.setReadTimeout(5000);
+      conn.setDoOutput(true);
+      conn.setRequestProperty("Content-Type", contentType);
+      if (title != null) conn.setRequestProperty("Title", title);
+      if (priority != null) conn.setRequestProperty("Priority", priority);
+      if (tags != null) conn.setRequestProperty("Tags", tags);
+      try (OutputStream os = conn.getOutputStream()) {
+        os.write(body.getBytes(StandardCharsets.UTF_8));
+      }
+      conn.getResponseCode();
+      conn.disconnect();
+    } catch (Exception ignored) {}
+  }
+  @Override
+  protected void get(AuthCode authCode, HttpServletRequest req, HttpServletResponse resp) {
+    try {
+      int accountId = authCode.getAccountId();
+      MongoDatabase db = getDb();
+
+      BreakerConfig bCfg = Globals.dao.getConfig(accountId);
+      String panelName = "Main Panel";
+      int panelSpaces = 30;
+      if (bCfg != null && bCfg.getPanels() != null && !bCfg.getPanels().isEmpty()) {
+        BreakerPanel p = bCfg.getPanels().get(0);
+        if (p.getName() != null && !p.getName().isEmpty()) panelName = p.getName();
+        if (p.getSpaces() > 0) panelSpaces = p.getSpaces();
+      }
+
+      Map<Integer, Double> powerBySpace = new HashMap<>();
+      double latestVoltage = 0.0;
+      long latestReadTime = 0L;
+      for (Document pDoc : db.getCollection("breaker_power").find(new Document("account_id", accountId))) {
+        int space = numInt(pDoc.get("space"), 0);
+        double w = numDbl(pDoc.get("power"), 0.0);
+        long rt = numLong(pDoc.get("read_time"), 0L);
+        double v = numDbl(pDoc.get("voltage"), 0.0);
+        powerBySpace.put(space, w);
+        if (rt > latestReadTime) latestReadTime = rt;
+        if (v > 0 && rt >= latestReadTime) latestVoltage = v;
+      }
+
+      Map<Integer, Double> dayKwhBySpace = new HashMap<>();
+      Calendar cal = Calendar.getInstance();
+      cal.set(Calendar.HOUR_OF_DAY, 0);
+      cal.set(Calendar.MINUTE, 0);
+      cal.set(Calendar.SECOND, 0);
+      cal.set(Calendar.MILLISECOND, 0);
+      long startOfDay = cal.getTimeInMillis();
+      for (Document eDoc : db.getCollection("energy_total").find(new Document("account_id", accountId))) {
+        long start = numLong(eDoc.get("start"), 0L);
+        if (start >= startOfDay || start == 0L) {
+          int space = numInt(eDoc.get("space"), 0);
+          double wh = numDbl(eDoc.get("watt_hours"), 0.0);
+          dayKwhBySpace.put(space, dayKwhBySpace.getOrDefault(space, 0.0) + (wh / 1000.0));
+        }
+      }
+
+      List<Map<String, Object>> breakers = new ArrayList<>();
+      double totalWatts = 0.0;
+      double totalDayKwh = 0.0;
+
+      if (bCfg != null && bCfg.getAllBreakerGroups() != null) {
+        for (BreakerGroup g : bCfg.getAllBreakerGroups()) {
+          String gName = (g.getName() != null && !g.getName().isEmpty()) ? g.getName() : "General";
+          if (g.getBreakers() == null) continue;
+          for (Breaker b : g.getBreakers()) {
+            int space = b.getSpace();
+            String typeName = b.getType() != null ? b.getType().name() : "SINGLE_POLE";
+            boolean isBottom = "DOUBLE_POLE_BOTTOM".equals(typeName);
+            double w = powerBySpace.getOrDefault(space, 0.0);
+            double kwh = dayKwhBySpace.getOrDefault(space, 0.0);
+
+            Map<String, Object> bm = new LinkedHashMap<>();
+            bm.put("panel", b.getPanel() > 0 ? b.getPanel() : 1);
+            bm.put("space", space);
+            bm.put("hub", b.getHub());
+            bm.put("port", b.getPort());
+            bm.put("name", b.getName() != null ? b.getName() : ("Breaker " + space));
+            bm.put("amps", b.getSizeAmps() > 0 ? b.getSizeAmps() : 20);
+            bm.put("group", gName);
+            bm.put("type", typeName);
+            bm.put("doublePower", b.isDoublePower());
+            bm.put("isBottom", isBottom);
+            bm.put("watts", w);
+            bm.put("dayKwh", kwh);
+            breakers.add(bm);
+
+            if (!isBottom) {
+              totalWatts += w;
+              totalDayKwh += kwh;
+            }
+          }
+        }
+      }
+
+      breakers.sort(Comparator.comparingInt(m -> ((Number) m.get("space")).intValue()));
+
+      Document alertCfg = getOrCreateAlertConfig(db, accountId);
+      Map<String, Object> alertState = new LinkedHashMap<>();
+      alertState.put("comLost", Boolean.TRUE.equals(activeAlertFlags.get(accountId + ":COM")));
+      alertState.put("voltLow", Boolean.TRUE.equals(activeAlertFlags.get(accountId + ":VOLT")));
+      alertState.put("pwrLow", Boolean.TRUE.equals(activeAlertFlags.get(accountId + ":PWR")));
+
+      List<String> trippedTimers = new ArrayList<>();
+      for (Map.Entry<String, Boolean> en : circuitTimerTripped.entrySet()) {
+        if (en.getKey().startsWith(accountId + ":TMR:") && Boolean.TRUE.equals(en.getValue())) {
+          trippedTimers.add(en.getKey().substring((accountId + ":TMR:").length()));
+        }
+      }
+      alertState.put("trippedTimers", trippedTimers);
+
+      List<Document> history = new ArrayList<>();
+      for (Document h : db.getCollection("alert_history")
+          .find(new Document("account_id", accountId))
+          .sort(new Document("ts", -1))
+          .limit(30)) {
+        history.add(h);
+      }
+
+      long ageSec = latestReadTime > 0 ? Math.max(0L, (System.currentTimeMillis() - latestReadTime) / 1000L) : -1L;
+      String rawAuthHeader = req.getHeader("auth_code");
+
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put("accountId", accountId);
+      out.put("authCode", rawAuthHeader != null ? rawAuthHeader : "");
+      out.put("panelName", panelName);
+      out.put("panelSpaces", panelSpaces);
+      out.put("totalWatts", totalWatts);
+      out.put("voltage", latestVoltage);
+      out.put("totalDayKwh", totalDayKwh);
+      out.put("ageSec", ageSec);
+      out.put("breakers", breakers);
+      out.put("alertConfig", alertCfg);
+      out.put("alertState", alertState);
+      out.put("alertHistory", history);
+
+      resp.setContentType("application/json");
+      resp.setCharacterEncoding("UTF-8");
+      resp.getWriter().write(DaoSerializer.toJson(out));
+    } catch (Exception e) {
+      resp.setStatus(500);
+      try {
+        resp.setContentType("application/json");
+        resp.getWriter().write("{\"error\":" + DaoSerializer.toJson(e.getMessage() != null ? e.getMessage() : e.toString()) + "}");
+      } catch (Exception ignored) {}
+    }
+  }
+  @Override
+  protected void post(AuthCode authCode, HttpServletRequest req, HttpServletResponse resp) {
+    resp.setContentType("application/json");
+    resp.setCharacterEncoding("UTF-8");
+    try {
+      int accountId = authCode.getAccountId();
+      MongoDatabase db = getDb();
+      Document body = Document.parse(readBody(req));
+      String action = objStr(body.get("action"));
+
+      if ("save_alerts".equals(action)) {
+        String id = String.valueOf(accountId);
+        List<Document> timers = new ArrayList<>();
+        Object rawTimers = body.get("circuitTimers");
+        if (rawTimers instanceof List) {
+          for (Object item : (List<?>) rawTimers) {
+            if (item instanceof Document) {
+              Document td = (Document) item;
+              String tid = objStr(td.get("id")).trim();
+              if (tid.isEmpty()) tid = UUID.randomUUID().toString().substring(0, 8);
+              timers.add(new Document("id", tid)
+                  .append("enabled", Boolean.TRUE.equals(td.getOrDefault("enabled", true)))
+                  .append("space", numInt(td.get("space"), 1))
+                  .append("label", objStr(td.get("label")).trim())
+                  .append("minWatts", numDbl(td.get("minWatts"), 50.0))
+                  .append("maxMinutes", Math.max(1, numInt(td.get("maxMinutes"), 30)))
+                  .append("cooldownMin", Math.max(1, numInt(td.get("cooldownMin"), 15)))
+                  .append("notifyOff", Boolean.TRUE.equals(td.get("notifyOff"))));
+            }
+          }
+        }
+        Document cfg = new Document("_id", id)
+            .append("enabled", Boolean.TRUE.equals(body.getOrDefault("enabled", true)))
+            .append("comTimeoutSec", numInt(body.get("comTimeoutSec"), 120))
+            .append("minVoltage", numDbl(body.get("minVoltage"), 108.0))
+            .append("minGridWatts", numDbl(body.get("minGridWatts"), 0.0))
+            .append("cooldownMin", Math.max(1, numInt(body.get("cooldownMin"), 15)))
+            .append("ntfyUrl", objStr(body.get("ntfyUrl")).trim())
+            .append("webhookUrl", objStr(body.get("webhookUrl")).trim())
+            .append("circuitTimers", timers);
+        db.getCollection("alert_config").replaceOne(new Document("_id", id), cfg, new ReplaceOptions().upsert(true));
+        resp.getWriter().write("{\"ok\":true}");
+        return;
+      }
+
+      if ("test_alert".equals(action)) {
+        Document cfg = getOrCreateAlertConfig(db, accountId);
+        recordAndDispatch(db, cfg, accountId, "INFO", "TEST_ALERT",
+            "Test push notification from Lantern Panel Manager", 0L);
+        resp.getWriter().write("{\"ok\":true}");
+        return;
+      }
+
+      if ("clear_alerts".equals(action)) {
+        db.getCollection("alert_history").deleteMany(new Document("account_id", accountId));
+        resp.getWriter().write("{\"ok\":true}");
+        return;
+      }
+
+      if ("save_panel".equals(action)) {
+        String panelName = objStr(body.get("panelName")).trim();
+        if (panelName.isEmpty()) panelName = "Main Panel";
+        int panelSpaces = Math.max(2, Math.min(60, numInt(body.get("panelSpaces"), 30)));
+
+        BreakerConfig existing = Globals.dao.getConfig(accountId);
+        BreakerConfig cfg = (existing != null) ? existing : new BreakerConfig();
+        cfg.setAccountId(accountId);
+
+        BreakerPanel panel = new BreakerPanel();
+        panel.setAccountId(accountId);
+        panel.setIndex(1);
+        panel.setName(panelName);
+        panel.setSpaces(panelSpaces);
+        cfg.setPanels(Collections.singletonList(panel));
+
+        Map<String, List<Breaker>> grouped = new LinkedHashMap<>();
+        int maxHub = 0;
+        Object rawBreakers = body.get("breakers");
+        if (rawBreakers instanceof List) {
+          for (Object item : (List<?>) rawBreakers) {
+            if (!(item instanceof Document)) continue;
+            Document bd = (Document) item;
+            String name = objStr(bd.get("name")).trim();
+            if (name.isEmpty()) continue;
+            int space = numInt(bd.get("space"), 1);
+            int amps = Math.max(5, numInt(bd.get("amps"), 20));
+            int hub = Math.max(0, numInt(bd.get("hub"), 0));
+            int port = Math.max(1, numInt(bd.get("port"), 1));
+            if (hub > maxHub) maxHub = hub;
+            String groupName = objStr(bd.get("group")).trim();
+            if (groupName.isEmpty()) groupName = "General";
+            String typeStr = objStr(bd.get("type")).trim();
+            if ("DOUBLE_POLE_BOTTOM".equals(typeStr)) continue;
+
+            Breaker b = new Breaker();
+            b.setPanel(1);
+            b.setSpace(space);
+            b.setName(name);
+            b.setSizeAmps(amps);
+            b.setHub(hub);
+            b.setPort(port);
+
+            if ("DOUBLE_POLE_TOP_ONE_CT".equals(typeStr) || "DOUBLE_POLE_TOP".equals(typeStr)) {
+              b.setType(BreakerType.DOUBLE_POLE_TOP_ONE_CT);
+              b.setDoublePower(true);
+              grouped.computeIfAbsent(groupName, k -> new ArrayList<>()).add(b);
+
+              if (space + 2 <= panelSpaces) {
+                Breaker bot = new Breaker();
+                bot.setPanel(1);
+                bot.setSpace(space + 2);
+                bot.setName(name);
+                bot.setSizeAmps(amps);
+                bot.setHub(0);
+                bot.setPort(0);
+                bot.setType(BreakerType.DOUBLE_POLE_BOTTOM);
+                grouped.computeIfAbsent(groupName, k -> new ArrayList<>()).add(bot);
+              }
+            } else {
+              b.setType(BreakerType.SINGLE_POLE);
+              b.setDoublePower(false);
+              grouped.computeIfAbsent(groupName, k -> new ArrayList<>()).add(b);
+            }
+          }
+        }
+
+        List<BreakerHub> hubs = new ArrayList<>();
+        for (int h = 0; h <= maxHub; h++) {
+          BreakerHub bh = new BreakerHub();
+          bh.setHub(h);
+          bh.setVoltageCalibrationFactor(1.0);
+          bh.setPortCalibrationFactor(1.0);
+          bh.setPhaseCnt(1);
+          bh.setFrequency(60);
+          hubs.add(bh);
+        }
+        if (cfg.getBreakerHubs() == null || cfg.getBreakerHubs().size() < hubs.size()) {
+          cfg.setBreakerHubs(hubs);
+        }
+
+        List<BreakerGroup> groups = new ArrayList<>();
+        int gIdx = 1;
+        for (Map.Entry<String, List<Breaker>> en : grouped.entrySet()) {
+          BreakerGroup bg = new BreakerGroup();
+          bg.setId(String.valueOf(gIdx++));
+          bg.setAccountId(accountId);
+          bg.setName(en.getKey());
+          bg.setBreakers(en.getValue());
+          groups.add(bg);
+        }
+        cfg.setBreakerGroups(groups);
+        cfg.setVersion(cfg.getVersion() + 1);
+        Globals.dao.putConfig(cfg);
+
+        resp.getWriter().write("{\"ok\":true}");
+        return;
+      }
+
+      resp.setStatus(400);
+      resp.getWriter().write("{\"error\":\"Unknown action\"}");
+    } catch (Exception e) {
+      resp.setStatus(500);
+      try {
+        resp.getWriter().write("{\"error\":" + DaoSerializer.toJson(e.getMessage() != null ? e.getMessage() : e.toString()) + "}");
+      } catch (Exception ignored) {}
+    }
+  }
+
+  private static String readBody(HttpServletRequest req) throws IOException {
+    StringBuilder sb = new StringBuilder();
+    try (BufferedReader br = req.getReader()) {
+      String line;
+      while ((line = br.readLine()) != null) sb.append(line);
+    }
+    return sb.toString();
+  }
+
+  private static String objStr(Object o) { return o == null ? "" : String.valueOf(o); }
+  private static int numInt(Object o, int d) { return (o instanceof Number) ? ((Number) o).intValue() : d; }
+  private static long numLong(Object o, long d) { return (o instanceof Number) ? ((Number) o).longValue() : d; }
+  private static double numDbl(Object o, double d) { return (o instanceof Number) ? ((Number) o).doubleValue() : d; }
+  private static String esc(String s) { return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\""); }
+}
