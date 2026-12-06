@@ -441,6 +441,61 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       String action = objStr(body.get("action"));
       String id = String.valueOf(accountId);
 
+      if ("import_cloud".equals(action)) {
+        String email = objStr(body.get("email")).trim();
+        String pass = objStr(body.get("password"));
+        if (email.isEmpty() || pass.isEmpty()) {
+          resp.setStatus(400);
+          resp.getWriter().write("{\"error\":\"Cloud email and password are required\"}");
+          return;
+        }
+        String basic = Base64.getEncoder().encodeToString((email + ":" + pass).getBytes(StandardCharsets.UTF_8));
+        HttpURLConnection authConn = (HttpURLConnection) new URL("https://lanternpowermonitor.com" + "/currentmonitor/auth").openConnection();
+        authConn.setConnectTimeout(10000);
+        authConn.setReadTimeout(15000);
+        authConn.setRequestProperty("Authorization", "Basic " + basic);
+        if (authConn.getResponseCode() != 200) {
+          resp.setStatus(400);
+          resp.getWriter().write("{\"error\":\"Cloud sign-in failed (HTTP " + authConn.getResponseCode() + ")\"}");
+          return;
+        }
+        String authJson = new String(authConn.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        Document authDoc = Document.parse(authJson);
+        String cloudCode = objStr(authDoc.get("auth_code"));
+        if (cloudCode.isEmpty()) {
+          resp.setStatus(400);
+          resp.getWriter().write("{\"error\":\"No auth_code returned from cloud\"}");
+          return;
+        }
+        HttpURLConnection cfgConn = (HttpURLConnection) new URL("https://lanternpowermonitor.com" + "/currentmonitor/config").openConnection();
+        cfgConn.setConnectTimeout(10000);
+        cfgConn.setReadTimeout(15000);
+        cfgConn.setRequestProperty("auth_code", cloudCode);
+        if (cfgConn.getResponseCode() != 200) {
+          resp.setStatus(400);
+          resp.getWriter().write("{\"error\":\"Cloud config fetch failed (HTTP " + cfgConn.getResponseCode() + ")\"}");
+          return;
+        }
+        String cfgJson = new String(cfgConn.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        BreakerConfig cloudCfg = DaoSerializer.fromJson(cfgJson, BreakerConfig.class);
+        if (cloudCfg == null) {
+          resp.setStatus(400);
+          resp.getWriter().write("{\"error\":\"Failed to parse cloud BreakerConfig\"}");
+          return;
+        }
+        BreakerConfig existing = Globals.dao.getConfig(accountId);
+        int nextVer = (existing != null ? existing.getVersion() : 0) + 1;
+        cloudCfg.setAccountId(accountId);
+        cloudCfg.setVersion(nextVer);
+        if (cloudCfg.getMeters() != null) { for (Meter m : cloudCfg.getMeters()) m.setAccountId(accountId); }
+        if (cloudCfg.getPanels() != null) { for (BreakerPanel p : cloudCfg.getPanels()) p.setAccountId(accountId); }
+        if (cloudCfg.getBreakerGroups() != null) { for (BreakerGroup g : cloudCfg.getBreakerGroups()) g.setAccountId(accountId); }
+        Globals.dao.putConfig(cloudCfg);
+        Globals.dao.putHubCommand(new HubCommand(accountId, HubConfigCharacteristic.ReloadConfig, null));
+        resp.getWriter().write("{\"ok\":true}");
+        return;
+      }
+
       if ("save_watchdog".equals(action)) {
         Document existing = getOrCreateAlertConfig(db, accountId);
         existing.put("enabled", true);
