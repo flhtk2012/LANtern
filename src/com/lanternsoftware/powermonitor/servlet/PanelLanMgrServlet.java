@@ -229,7 +229,6 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
               String ruleId = objStr(td.get("id"));
               int space = numInt(td.get("space"), 0);
               String label = objStr(td.get("label")).trim();
-              String label = objStr(td.get("label")).trim();
               if (label.isEmpty()) label = "Space #" + space;
               double threshW = numDbl(td.get("minWatts"), 50.0);
               int maxMin = Math.max(1, numInt(td.get("maxMinutes"), 30));
@@ -636,3 +635,4 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   private static double numDbl(Object o, double d) { return (o instanceof Number) ? ((Number) o).doubleValue() : d; }
   private static String esc(String s) { return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\""); }
 }
+
