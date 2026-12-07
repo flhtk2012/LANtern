@@ -66,7 +66,7 @@ pre{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:
 <script>
 const NEC_AMPS=[15,20,25,30,35,40,45,50,60,70,80,90,100,110,125,150,175,200,225,250];
 let authCode=localStorage.getItem('lantern_ac')||'',curTab='breakers',sortMode='watts',lastData=null,formLock=false,isRegister=false,showHubHelper=null;
-let editBreakers=[],editTimers=[];
+let editBreakers=[],editTimers=[],editHubs=[];
 
 function toggleAuthMode(){
   isRegister=!isRegister;
@@ -197,7 +197,7 @@ function render(){
     el.innerHTML=h+'</div>';
   }
   else if(curTab==='setup'){
-    if(!formLock){editBreakers=JSON.parse(JSON.stringify(ab));formLock=true}
+    if(!formLock){editBreakers=JSON.parse(JSON.stringify(ab));editHubs=JSON.parse(JSON.stringify(lastData.hubs||[]));formLock=true}
     const maxSpaces=Number(document.getElementById('setupPanelSpaces')?.value||lastData.panelSpaces||30);
     let h='<div class="card"><h3 style="margin-bottom:6px">Import Panel from LanternPowerMonitor.com</h3>';
     h+='<div style="font-size:.8rem;color:var(--muted);margin-bottom:8px">Pull your existing panel spaces, breaker names, amp ratings, hubs, and calibration factors from the cloud into this local account:</div>';
@@ -224,7 +224,7 @@ function render(){
       h+='<div><label>Group</label><input type="text" value="'+escHtml(b.group||'General')+'" onchange="editBreakers['+idx+'].group=this.value"></div>';
       h+='<div><button class="btn danger sm" onclick="editBreakers.splice('+idx+',1);render()">X</button></div></div>';
     });
-    h+='<div style="margin-top:14px"><button class="btn" onclick="savePanelSetup()">Save Panel &amp; Breakers</button><span id="setupSaveMsg" style="margin-left:10px;font-size:.85rem"></span></div></div>';
+    h+='<div style="border-top:1px solid var(--border);margin-top:14px;padding-top:10px"><h4 style="margin-bottom:6px">Hub Calibration</h4><div style="font-size:.78rem;color:var(--muted);margin-bottom:6px">Imported or local voltage &amp; CT calibration factors per hub:</div>';if(editHubs.length===0){h+='<div style="font-size:.82rem;color:var(--muted)">No hubs registered yet (will initialize on save).</div>'}else{editHubs.forEach((hb,hIdx)=>{h+='<div class="grid4" style="margin-top:6px"><div><label>Hub #</label><input type="number" value="'+hb.hub+'" disabled></div><div><label>Voltage Cal Factor</label><input type="number" step="0.0001" value="'+(hb.voltageCalibrationFactor??1)+'" onchange="editHubs['+hIdx+'].voltageCalibrationFactor=Number(this.value)"></div><div><label>Port Cal Factor</label><input type="number" step="0.0001" value="'+(hb.portCalibrationFactor??1)+'" onchange="editHubs['+hIdx+'].portCalibrationFactor=Number(this.value)"></div><div><label>Phases</label><select onchange="editHubs['+hIdx+'].phaseCnt=Number(this.value)"><option value="1" '+(Number(hb.phaseCnt||1)===1?'selected':'')+'>1 Phase</option><option value="2" '+(Number(hb.phaseCnt||1)===2?'selected':'')+'>2 Phase (Split)</option></select></div></div>'})}h+='</div>';h+='<div style="margin-top:14px"><button class="btn" onclick="savePanelSetup()">Save Panel &amp; Breakers</button><span id="setupSaveMsg" style="margin-left:10px;font-size:.85rem"></span></div></div>';
 
     const hubCfg=JSON.stringify({host:location.hostname,port:Number(location.port||80),auth_code:lastData.authCode||authCode,hub:0},null,2);
     h+='<div class="card"><div class="row"><h3>Initial Pi Hub Setup Helper</h3><button class="btn sec sm" onclick="showHubHelper=!showHubHelper;render()">'+(showHubHelper?'Hide':'Show')+'</button></div>';
@@ -268,12 +268,10 @@ async function savePanelSetup(){
     if(is240&&sp+2>maxSp){msg.style.color='var(--red)';msg.textContent='240V breaker at #'+sp+' needs #'+(sp+2)+' (exceeds '+maxSp+' spaces)';return}
     if(usedSpaces.has(sp)||(is240&&usedSpaces.has(sp+2))){msg.style.color='var(--red)';msg.textContent='Space conflict at #'+sp;return}
     usedSpaces.add(sp);if(is240)usedSpaces.add(sp+2);
-    const hp=b.hub+':'+b.port;
-    if(usedPorts.has(hp)){msg.style.color='var(--red)';msg.textContent='Duplicate Hub '+b.hub+' Port '+b.port;return}
-    usedPorts.add(hp);
+    if(Number(b.port||0)>0){const hp=b.hub+':'+b.port;if(usedPorts.has(hp)){msg.style.color='var(--red)';msg.textContent='Duplicate Hub '+b.hub+' Port '+b.port;return}usedPorts.add(hp);}
   }
   msg.style.color='var(--muted)';msg.textContent='Saving...';
-  const r=await fetch('/currentmonitor/panel_lan_data',{method:'POST',headers:{'auth_code':authCode,'Content-Type':'application/json'},body:JSON.stringify({action:'save_panel',panelName:document.getElementById('setupPanelName').value.trim(),panelSpaces:maxSp,breakers:editBreakers})});
+  const r=await fetch('/currentmonitor/panel_lan_data',{method:'POST',headers:{'auth_code':authCode,'Content-Type':'application/json'},body:JSON.stringify({action:'save_panel',panelName:document.getElementById('setupPanelName').value.trim(),panelSpaces:maxSp,breakers:editBreakers,hubs:editHubs})});
   const j=await r.json().catch(()=>({}));
   if(r.ok&&j.ok){msg.style.color='var(--green)';msg.textContent='Panel & breakers saved!';formLock=false;fetchData()}else{msg.style.color='var(--red)';msg.textContent=j.error||('Save failed ('+r.status+')')}
 }

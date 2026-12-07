@@ -413,6 +413,19 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       out.put("voltage", latestVoltage);
       out.put("totalDayKwh", totalDayKwh);
       out.put("ageSec", ageSec);
+      List<Map<String, Object>> hubsOut = new ArrayList<>();
+      if (bCfg != null && bCfg.getBreakerHubs() != null) {
+        for (BreakerHub bh : bCfg.getBreakerHubs()) {
+          Map<String, Object> hm = new LinkedHashMap<>();
+          hm.put("hub", bh.getHub());
+          hm.put("voltageCalibrationFactor", bh.getVoltageCalibrationFactor());
+          hm.put("portCalibrationFactor", bh.getPortCalibrationFactor());
+          hm.put("phaseCnt", bh.getPhaseCnt());
+          hm.put("frequency", bh.getFrequency());
+          hubsOut.add(hm);
+        }
+      }
+      out.put("hubs", hubsOut);
       out.put("breakers", breakers);
       out.put("alertConfig", alertCfgMap);
       out.put("alertState", alertState);
@@ -627,19 +640,37 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
           }
         }
 
-        List<BreakerHub> hubs = new ArrayList<>();
+        Map<Integer, BreakerHub> existingHubs = new LinkedHashMap<>();
+        if (cfg.getBreakerHubs() != null) {
+          for (BreakerHub eh : cfg.getBreakerHubs()) existingHubs.put(eh.getHub(), eh);
+        }
+        Object rawHubs = body.get("hubs");
+        if (rawHubs instanceof List) {
+          for (Object hItem : (List<?>) rawHubs) {
+            if (!(hItem instanceof Document)) continue;
+            Document hd = (Document) hItem;
+            int hId = numInt(hd.get("hub"), 0);
+            BreakerHub bh = existingHubs.getOrDefault(hId, new BreakerHub());
+            bh.setHub(hId);
+            bh.setVoltageCalibrationFactor(numDbl(hd.get("voltageCalibrationFactor"), bh.getVoltageCalibrationFactor() > 0 ? bh.getVoltageCalibrationFactor() : 1.0));
+            bh.setPortCalibrationFactor(numDbl(hd.get("portCalibrationFactor"), bh.getPortCalibrationFactor() > 0 ? bh.getPortCalibrationFactor() : 1.0));
+            bh.setPhaseCnt(Math.max(1, Math.min(3, numInt(hd.get("phaseCnt"), bh.getPhaseCnt() > 0 ? bh.getPhaseCnt() : 1))));
+            if (bh.getFrequency() <= 0) bh.setFrequency(60);
+            existingHubs.put(hId, bh);
+          }
+        }
         for (int h = 0; h <= maxHub; h++) {
-          BreakerHub bh = new BreakerHub();
-          bh.setHub(h);
-          bh.setVoltageCalibrationFactor(1.0);
-          bh.setPortCalibrationFactor(1.0);
-          bh.setPhaseCnt(1);
-          bh.setFrequency(60);
-          hubs.add(bh);
+          if (!existingHubs.containsKey(h)) {
+            BreakerHub bh = new BreakerHub();
+            bh.setHub(h);
+            bh.setVoltageCalibrationFactor(1.0);
+            bh.setPortCalibrationFactor(1.0);
+            bh.setPhaseCnt(1);
+            bh.setFrequency(60);
+            existingHubs.put(h, bh);
+          }
         }
-        if (cfg.getBreakerHubs() == null || cfg.getBreakerHubs().size() < hubs.size()) {
-          cfg.setBreakerHubs(hubs);
-        }
+        cfg.setBreakerHubs(new ArrayList<>(existingHubs.values()));
 
         List<BreakerGroup> groups = new ArrayList<>();
         int gIdx = 1;
