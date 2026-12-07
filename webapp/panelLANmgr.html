@@ -214,7 +214,7 @@ function render(){
       const spLabel=is240?('#'+b.space+' & #'+(Number(b.space)+2)+' • '+spSide):('#'+b.space+' • '+spSide);
       let ampOpts='';for(const a of NEC_AMPS){ampOpts+='<option value="'+a+'" '+(Number(b.amps||20)===a?'selected':'')+'>'+a+' A</option>'}
       let hubOpts='';for(let hb=0;hb<=3;hb++){hubOpts+='<option value="'+hb+'" '+(Number(b.hub||0)===hb?'selected':'')+'>Hub '+hb+'</option>'}
-      let portOpts='';for(let pt=1;pt<=15;pt++){portOpts+='<option value="'+pt+'" '+(Number(b.port||1)===pt?'selected':'')+'>Port '+pt+'</option>'}
+      let portOpts='<option value="0" '+(Number(b.port||0)===0?'selected':'')+'>None (0)</option>';for(let pt=1;pt<=15;pt++){portOpts+='<option value="'+pt+'" '+(Number(b.port||0)===pt?'selected':'')+'>Port '+pt+'</option>'}
       h+='<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:8px" class="grid4">';
       h+='<div><label>Breaker Name</label><input type="text" value="'+escHtml(b.name)+'" onchange="editBreakers['+idx+'].name=this.value"></div>';
       h+='<div><label>Space ('+spLabel+')</label><input type="number" min="1" max="60" value="'+b.space+'" onchange="editBreakers['+idx+'].space=Number(this.value);render()"></div>';

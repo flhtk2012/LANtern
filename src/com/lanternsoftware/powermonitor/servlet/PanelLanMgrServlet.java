@@ -584,7 +584,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
             int space = numInt(bd.get("space"), 1);
             int amps = Math.max(5, numInt(bd.get("amps"), 20));
             int hub = Math.max(0, numInt(bd.get("hub"), 0));
-            int port = Math.max(1, numInt(bd.get("port"), 1));
+            int port = Math.max(0, numInt(bd.get("port"), 0));
             if (hub > maxHub) maxHub = hub;
             String groupName = objStr(bd.get("group")).trim();
             if (groupName.isEmpty()) groupName = "General";
