@@ -659,16 +659,21 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
             existingHubs.put(hId, bh);
           }
         }
-        for (int h = 0; h <= maxHub; h++) {
-          if (!existingHubs.containsKey(h)) {
-            BreakerHub bh = new BreakerHub();
-            bh.setHub(h);
-            bh.setVoltageCalibrationFactor(1.0);
-            bh.setPortCalibrationFactor(1.0);
-            bh.setPhaseCnt(1);
-            bh.setFrequency(60);
-            existingHubs.put(h, bh);
+        if (rawHubs instanceof List) {
+          Set<Integer> keepIds = new HashSet<>();
+          for (Object hItem : (List<?>) rawHubs) {
+            if (hItem instanceof Document) keepIds.add(numInt(((Document) hItem).get("hub"), 0));
           }
+          existingHubs.keySet().retainAll(keepIds);
+        }
+        if (existingHubs.isEmpty()) {
+          BreakerHub bh = new BreakerHub();
+          bh.setHub(maxHub);
+          bh.setVoltageCalibrationFactor(1.0);
+          bh.setPortCalibrationFactor(1.0);
+          bh.setPhaseCnt(2);
+          bh.setFrequency(60);
+          existingHubs.put(maxHub, bh);
         }
         cfg.setBreakerHubs(new ArrayList<>(existingHubs.values()));
 
