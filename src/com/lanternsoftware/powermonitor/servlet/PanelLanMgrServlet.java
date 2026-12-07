@@ -420,13 +420,13 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
 
       resp.setContentType("application/json");
       resp.setCharacterEncoding("UTF-8");
-      resp.getWriter().write(DaoSerializer.toJson(out));
+      resp.getWriter().write(new Document(out).toJson());
     } catch (Exception e) {
       e.printStackTrace();
       resp.setStatus(500);
       try {
         resp.setContentType("application/json");
-        resp.getWriter().write("{\"error\":" + DaoSerializer.toJson(e.getMessage() != null ? e.getMessage() : e.toString()) + "}");
+        resp.getWriter().write(new Document("error", e.getMessage() != null ? e.getMessage() : e.toString()).toJson());
       } catch (Exception ignored) {}
     }
   }
@@ -666,7 +666,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       e.printStackTrace();
       resp.setStatus(500);
       try {
-        resp.getWriter().write("{\"error\":" + DaoSerializer.toJson(e.getMessage() != null ? e.getMessage() : e.toString()) + "}");
+        resp.getWriter().write(new Document("error", e.getMessage() != null ? e.getMessage() : e.toString()).toJson());
       } catch (Exception ignored) {}
     }
   }
