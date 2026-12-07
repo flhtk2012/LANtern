@@ -477,7 +477,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
           return;
         }
         String cfgJson = new String(cfgConn.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        BreakerConfig cloudCfg = DaoSerializer.fromJson(cfgJson, BreakerConfig.class);
+        BreakerConfig cloudCfg = DaoSerializer.parse(cfgJson, BreakerConfig.class);
         if (cloudCfg == null) {
           resp.setStatus(400);
           resp.getWriter().write("{\"error\":\"Failed to parse cloud BreakerConfig\"}");
