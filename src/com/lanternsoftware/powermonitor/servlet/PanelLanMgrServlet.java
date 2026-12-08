@@ -684,12 +684,12 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
           bg.setId(String.valueOf(gIdx++));
           bg.setAccountId(accountId);
           bg.setName(en.getKey());
-          bg.setBreakers(en.getValue());
+          bg.setBreakers(en.getValue()); if (bg.getSubGroups() == null) bg.setSubGroups(new ArrayList<>());
           groups.add(bg);
         }
         cfg.setBreakerGroups(groups);
         cfg.setVersion(cfg.getVersion() + 1);
-        Globals.dao.putConfig(cfg);
+        if (cfg.getBillingPlans() == null) cfg.setBillingPlans(new ArrayList<>()); if (cfg.getBillingRates() == null) cfg.setBillingRates(new ArrayList<>()); Globals.dao.putConfig(cfg);
         Globals.dao.putHubCommand(new HubCommand(accountId, HubConfigCharacteristic.ReloadConfig, null));
 
         resp.getWriter().write("{\"ok\":true}");
