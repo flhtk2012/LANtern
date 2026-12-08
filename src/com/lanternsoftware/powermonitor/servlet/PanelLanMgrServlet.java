@@ -405,7 +405,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       String rawAuthHeader = req.getHeader("auth_code");
 
       Map<String, Object> out = new LinkedHashMap<>();
-      Document acctDoc = Globals.dao.getDatabase().getCollection("account").find(new Document("_id", accountId)).first(); out.put("accountId", accountId); out.put("email", acctDoc != null ? objStr(acctDoc.get("email")) : "");
+      out.put("accountId", accountId);
       out.put("authCode", rawAuthHeader != null ? rawAuthHeader : "");
       out.put("panelName", panelName);
       out.put("panelSpaces", panelSpaces);
@@ -722,4 +722,3 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   private static double numDbl(Object o, double d) { return (o instanceof Number) ? ((Number) o).doubleValue() : d; }
   private static String esc(String s) { return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\""); }
 }
-
