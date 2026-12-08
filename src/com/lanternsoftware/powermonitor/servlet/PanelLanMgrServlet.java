@@ -405,7 +405,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       String rawAuthHeader = req.getHeader("auth_code");
 
       Map<String, Object> out = new LinkedHashMap<>();
-      out.put("accountId", accountId);
+      Document acctDoc = Globals.dao.getDatabase().getCollection("account").find(new Document("_id", accountId)).first(); out.put("accountId", accountId); out.put("email", acctDoc != null ? objStr(acctDoc.get("email")) : "");
       out.put("authCode", rawAuthHeader != null ? rawAuthHeader : "");
       out.put("panelName", panelName);
       out.put("panelSpaces", panelSpaces);
@@ -684,12 +684,12 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
           bg.setId(String.valueOf(gIdx++));
           bg.setAccountId(accountId);
           bg.setName(en.getKey());
-          bg.setBreakers(en.getValue()); if (bg.getSubGroups() == null) bg.setSubGroups(new ArrayList<>());
+          bg.setBreakers(en.getValue()); if (bg.getSubGroups() == null) bg.setSubGroups(new ArrayList<>()); if (bg.getSubGroups() == null) bg.setSubGroups(new ArrayList<>());
           groups.add(bg);
         }
         cfg.setBreakerGroups(groups);
         cfg.setVersion(cfg.getVersion() + 1);
-        if (cfg.getBillingPlans() == null) cfg.setBillingPlans(new ArrayList<>()); if (cfg.getBillingRates() == null) cfg.setBillingRates(new ArrayList<>()); Globals.dao.putConfig(cfg);
+        if (cfg.getBillingPlans() == null) cfg.setBillingPlans(new ArrayList<>()); if (cfg.getBillingRates() == null) cfg.setBillingRates(new ArrayList<>()); if (cfg.getBillingPlans() == null) cfg.setBillingPlans(new ArrayList<>()); if (cfg.getBillingRates() == null) cfg.setBillingRates(new ArrayList<>()); Globals.dao.putConfig(cfg);
         Globals.dao.putHubCommand(new HubCommand(accountId, HubConfigCharacteristic.ReloadConfig, null));
 
         resp.getWriter().write("{\"ok\":true}");
