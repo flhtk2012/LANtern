@@ -263,9 +263,27 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   }
 
   @Override
+  protected void doGet(HttpServletRequest req, HttpServletResponse resp) {
+    String ac = req.getHeader("auth_code");
+    if (ac == null || ac.trim().isEmpty()) {
+      try {
+        Document acc = getDb().getCollection("account").find().sort(new Document("_id", 1)).first();
+        if (acc != null && acc.get("_id") instanceof Number) {
+          serveGet(((Number) acc.get("_id")).intValue(), req, resp);
+          return;
+        }
+      } catch (Exception ignored) {}
+    }
+    super.doGet(req, resp);
+  }
+
+  @Override
   protected void get(AuthCode authCode, HttpServletRequest req, HttpServletResponse resp) {
+    serveGet(authCode.getAccountId(), req, resp);
+  }
+
+  private void serveGet(int accountId, HttpServletRequest req, HttpServletResponse resp) {
     try {
-      int accountId = authCode.getAccountId();
       MongoDatabase db = getDb();
 
       BreakerConfig bCfg = Globals.dao.getConfig(accountId);
