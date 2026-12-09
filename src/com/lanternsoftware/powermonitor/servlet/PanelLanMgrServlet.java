@@ -569,7 +569,11 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       }
 
       if ("test_alert".equals(action)) {
-        Document cfg = getOrCreateAlertConfig(db, accountId);
+      Document cfg = new Document(getOrCreateAlertConfig(db, accountId));
+      String reqNtfy = objStr(body.get("ntfyUrl")).trim();
+      String reqHook = objStr(body.get("webhookUrl")).trim();
+      if (!reqNtfy.isEmpty()) cfg.put("ntfyUrl", reqNtfy);
+      if (!reqHook.isEmpty()) cfg.put("webhookUrl", reqHook);
         recordAndDispatch(db, cfg, accountId, "INFO", "TEST_ALERT",
             "Test push notification from Lantern Panel Manager", 0L);
         resp.getWriter().write("{\"ok\":true}");
