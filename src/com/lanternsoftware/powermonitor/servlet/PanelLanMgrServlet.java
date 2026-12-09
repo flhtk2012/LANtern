@@ -268,8 +268,8 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
     if (ac == null || ac.trim().isEmpty()) {
       try {
         Document acc = getDb().getCollection("account").find().sort(new Document("_id", 1)).first();
-        if (acc != null && acc.get("_id") instanceof Number) {
-          serveGet(((Number) acc.get("_id")).intValue(), req, resp);
+        if (acc != null && acc.get("_id") != null) {
+          serveGet(Integer.parseInt(String.valueOf(acc.get("_id"))), req, resp);
           return;
         }
       } catch (Exception ignored) {}
@@ -423,7 +423,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       String rawAuthHeader = req.getHeader("auth_code");
 
       Map<String, Object> out = new LinkedHashMap<>();
-      out.put("accountId", accountId);
+      out.put("accountId", accountId); Document accDoc = db.getCollection("account").find(new Document("_id", String.valueOf(accountId))).first(); if (accDoc == null) accDoc = db.getCollection("account").find(new Document("_id", accountId)).first(); out.put("email", accDoc != null ? objStr(accDoc.get("username")) : "");
       out.put("authCode", rawAuthHeader != null ? rawAuthHeader : "");
       out.put("panelName", panelName);
       out.put("panelSpaces", panelSpaces);
