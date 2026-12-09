@@ -317,8 +317,8 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
         Object binObj = eDoc.get("energy"); double wh = 0.0;
         if (binObj instanceof org.bson.types.Binary) { java.nio.FloatBuffer fb = java.nio.ByteBuffer.wrap(((org.bson.types.Binary) binObj).getData()).asFloatBuffer(); while (fb.hasRemaining()) { float f = fb.get(); if (Float.isFinite(f)) wh += f; } }
         String gid = objStr(eDoc.get("group_id")); String gnm = objStr(eDoc.get("group_name"));
-        if (!gid.isEmpty()) dayKwhByGroup.put(gid, wh / 1000.0);
-        if (!gnm.isEmpty()) dayKwhByGroup.put("name:" + gnm, wh / 1000.0);
+        if (!gid.isEmpty()) dayKwhByGroup.put(gid, wh / 3600000.0);
+        if (!gnm.isEmpty()) dayKwhByGroup.put("name:" + gnm, wh / 3600000.0);
       }
 
       List<Map<String, Object>> breakers = new ArrayList<>();
