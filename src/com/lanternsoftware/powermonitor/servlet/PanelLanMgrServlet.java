@@ -308,20 +308,17 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
         if (v > 0 && rt >= latestReadTime) latestVoltage = v;
       }
 
-      Map<Integer, Double> dayKwhBySpace = new HashMap<>();
-      Calendar cal = Calendar.getInstance();
-      cal.set(Calendar.HOUR_OF_DAY, 0);
-      cal.set(Calendar.MINUTE, 0);
-      cal.set(Calendar.SECOND, 0);
-      cal.set(Calendar.MILLISECOND, 0);
+            Map<String, Double> dayKwhByGroup = new HashMap<>();
+      Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"));
+      cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0);
       long startOfDay = cal.getTimeInMillis();
-      for (Document eDoc : db.getCollection("energy_total").find(new Document("account_id", accountId))) {
-        long start = numLong(eDoc.get("start"), 0L);
-        if (start >= startOfDay || start == 0L) {
-          int space = numInt(eDoc.get("space"), 0);
-          double wh = numDbl(eDoc.get("watt_hours"), 0.0);
-          dayKwhBySpace.put(space, dayKwhBySpace.getOrDefault(space, 0.0) + (wh / 1000.0));
-        }
+      for (Document eDoc : db.getCollection("energy_summary").find(new Document("account_id", accountId).append("view_mode", "DAY"))) {
+        if (numLong(eDoc.get("start"), 0L) < startOfDay) continue;
+        Object binObj = eDoc.get("energy"); double wh = 0.0;
+        if (binObj instanceof org.bson.types.Binary) { java.nio.FloatBuffer fb = java.nio.ByteBuffer.wrap(((org.bson.types.Binary) binObj).getData()).asFloatBuffer(); while (fb.hasRemaining()) { float f = fb.get(); if (Float.isFinite(f)) wh += f; } }
+        String gid = objStr(eDoc.get("group_id")); String gnm = objStr(eDoc.get("group_name"));
+        if (!gid.isEmpty()) dayKwhByGroup.put(gid, wh / 1000.0);
+        if (!gnm.isEmpty()) dayKwhByGroup.put("name:" + gnm, wh / 1000.0);
       }
 
       List<Map<String, Object>> breakers = new ArrayList<>();
@@ -337,7 +334,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
             String typeName = b.getType() != null ? b.getType().name() : "SINGLE_POLE";
             boolean isBottom = "DOUBLE_POLE_BOTTOM".equals(typeName);
             double w = powerBySpace.getOrDefault(space, 0.0);
-            double kwh = dayKwhBySpace.getOrDefault(space, 0.0);
+            double gKwh = g.getId() != null && dayKwhByGroup.containsKey(g.getId()) ? dayKwhByGroup.get(g.getId()) : dayKwhByGroup.getOrDefault("name:" + gName, 0.0); int activeCnt = 0; for (Breaker xb : g.getBreakers()) { if (xb.getType() == null || !"DOUBLE_POLE_BOTTOM".equals(xb.getType().name())) activeCnt++; } double kwh = (!isBottom && activeCnt > 0) ? (gKwh / activeCnt) : 0.0;
 
             Map<String, Object> bm = new LinkedHashMap<>();
             bm.put("panel", b.getPanel() > 0 ? b.getPanel() : 1);
