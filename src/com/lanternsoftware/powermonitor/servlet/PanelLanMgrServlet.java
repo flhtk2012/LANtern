@@ -308,17 +308,9 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
         if (v > 0 && rt >= latestReadTime) latestVoltage = v;
       }
 
-            Map<String, Double> dayKwhByGroup = new HashMap<>();
-      Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"));
-      cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0);
-      long startOfDay = cal.getTimeInMillis();
-      for (Document eDoc : db.getCollection("energy_summary").find(new Document("account_id", accountId).append("view_mode", "DAY"))) {
-        if (numLong(eDoc.get("start"), 0L) < startOfDay) continue;
-        Object binObj = eDoc.get("energy"); double wh = 0.0;
-        if (binObj instanceof org.bson.types.Binary) { java.nio.FloatBuffer fb = java.nio.ByteBuffer.wrap(((org.bson.types.Binary) binObj).getData()).asFloatBuffer(); while (fb.hasRemaining()) { float f = fb.get(); if (Float.isFinite(f)) wh += f; } }
-        String gid = objStr(eDoc.get("group_id")); String gnm = objStr(eDoc.get("group_name"));
-        if (!gid.isEmpty()) dayKwhByGroup.put(gid, wh / 3600000.0);
-        if (!gnm.isEmpty()) dayKwhByGroup.put("name:" + gnm, wh / 3600000.0);
+                  Map<String, Double> dayKwhByGroup = new HashMap<>();
+      for (Document eDoc : db.getCollection("energy_total").find(new Document("account_id", accountId).append("view_mode", "DAY"))) {
+        collectEnergyGroups(eDoc, dayKwhByGroup);
       }
 
       List<Map<String, Object>> breakers = new ArrayList<>();
@@ -733,6 +725,15 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       while ((line = br.readLine()) != null) sb.append(line);
     }
     return sb.toString();
+  }
+
+  private static void collectEnergyGroups(Document doc, Map<String, Double> out) {
+    if (doc == null) return;
+    String gid = objStr(doc.get("group_id")).trim();
+    double joules = numDbl(doc.get("joules"), 0.0);
+    if (!gid.isEmpty()) out.put(gid, Math.max(out.getOrDefault(gid, 0.0), joules / 3600000.0));
+    Object subs = doc.get("sub_groups");
+    if (subs instanceof List) { for (Object s : (List<?>) subs) { if (s instanceof Document) collectEnergyGroups((Document) s, out); } }
   }
 
   private static String objStr(Object o) { return o == null ? "" : String.valueOf(o); }
