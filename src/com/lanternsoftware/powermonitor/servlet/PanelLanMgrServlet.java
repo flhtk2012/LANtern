@@ -309,7 +309,10 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       }
 
                   Map<String, Double> dayKwhByGroup = new HashMap<>();
-      for (Document eDoc : db.getCollection("energy_total").find(new Document("account_id", accountId).append("view_mode", "DAY"))) {
+      Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"));
+      cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0);
+      long startOfDay = cal.getTimeInMillis();
+      for (Document eDoc : db.getCollection("energy_total").find(new Document("account_id", accountId).append("view_mode", "DAY").append("start", new Document("$gte", startOfDay)))) {
         collectEnergyGroups(eDoc, dayKwhByGroup);
       }
 
