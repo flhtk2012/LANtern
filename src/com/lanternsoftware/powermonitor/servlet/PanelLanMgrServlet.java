@@ -329,7 +329,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
             String typeName = b.getType() != null ? b.getType().name() : "SINGLE_POLE";
             boolean isBottom = "DOUBLE_POLE_BOTTOM".equals(typeName);
             double w = powerBySpace.getOrDefault(space, 0.0);
-            double gKwh = g.getId() != null && dayKwhByGroup.containsKey(g.getId()) ? dayKwhByGroup.get(g.getId()) : dayKwhByGroup.getOrDefault("name:" + gName, 0.0); int activeCnt = 0; for (Breaker xb : g.getBreakers()) { if (xb.getType() == null || !"DOUBLE_POLE_BOTTOM".equals(xb.getType().name())) activeCnt++; } double kwh = (!isBottom && activeCnt > 0) ? (gKwh / activeCnt) : 0.0;
+            double gKwh = g.getId() != null && dayKwhByGroup.containsKey(g.getId()) ? dayKwhByGroup.get(g.getId()) : dayKwhByGroup.getOrDefault("name:" + gName, 0.0); int activeCnt = 0; for (Breaker xb : g.getBreakers()) { if (xb.getType() == null || !"DOUBLE_POLE_BOTTOM".equals(xb.getType().name())) activeCnt++; } double kwh = !isBottom ? gKwh : 0.0;
 
             Map<String, Object> bm = new LinkedHashMap<>();
             bm.put("panel", b.getPanel() > 0 ? b.getPanel() : 1);
@@ -526,7 +526,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
         existing.put("minVoltage", numDbl(body.get("minVoltage"), 108.0));
         existing.put("minGridWatts", numDbl(body.get("minGridWatts"), 0.0));
         existing.put("cooldownMin", Math.max(1, numInt(body.get("cooldownMin"), 15)));
-        existing.put("ntfyUrl", objStr(body.get("ntfyUrl")).trim());
+        String newNtfy = objStr(body.get("ntfyUrl")).trim(); if (!newNtfy.isEmpty() || Boolean.TRUE.equals(body.get("clearNtfy"))) existing.put("ntfyUrl", newNtfy);
         existing.put("webhookUrl", objStr(body.get("webhookUrl")).trim());
         db.getCollection("alert_config").replaceOne(new Document("_id", id), existing, new ReplaceOptions().upsert(true));
         resp.getWriter().write("{\"ok\":true}");
