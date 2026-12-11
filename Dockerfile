@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git unzip && rm
 
 RUN git clone --depth 1 https://github.com/MarkBryanMilligan/LanternPowerMonitor.git /tmp/upstream && \
     cd /tmp/upstream/java && chmod +x ./gradlew && \
-    ./gradlew :lantern-powermonitor-service:war -x test && \
+    ./gradlew :lantern-powermonitor-service:war -x test --no-daemon --stacktrace && \
     mkdir -p /tmp/war_extract /tmp/tools/classes && \
     cd /tmp/war_extract && jar xf /tmp/upstream/java/lantern-powermonitor-service/build/libs/lantern-powermonitor-service-*.war && \
     javac -cp "/tmp/war_extract/WEB-INF/lib/*" -d /tmp/tools/classes \
