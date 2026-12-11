@@ -11,3 +11,5 @@ tomcat-webapps/
 *.dat
 *.cfg
 .DS_Store
+
+*.env
