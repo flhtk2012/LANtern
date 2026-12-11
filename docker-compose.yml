@@ -12,7 +12,7 @@ services:
       - lantern-net
 
   lantern-tomcat:
-    build: .
+    image: ghcr.io/flhtk2012/lantern-server:latest
     container_name: lantern-tomcat
     restart: unless-stopped
     depends_on:
