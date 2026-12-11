@@ -156,9 +156,11 @@ function render(){
   }
   else if(curTab==='energy'){
     if(ab.length===0){el.innerHTML='<div class="card">No energy records yet.</div>';return}
-    const maxKwh=Math.max(0.01,...ab.map(b=>Number(b.dayKwh||0)));
-    const list=[...ab].sort((a,b)=>sortMode==='space'?(a.space-b.space):((Number(b.dayKwh||0)-Number(a.dayKwh||0))||(a.space-b.space)));
-    let h='<div style="margin-bottom:10px;display:flex;gap:8px"><button class="btn sm '+(sortMode==='space'?'sec':'')+'" onclick="sortMode=\'power\';render()">Sort: Energy</button><button class="btn sm '+(sortMode==='space'?'':'sec')+'" onclick="sortMode=\'space\';render()">Sort: Space #</button></div>';
+    const monOnly=(localStorage.getItem('lantern_mon_only')!=='0');
+    const visAb=(monOnly&&ab.some(b=>Number(b.port||0)>0))?ab.filter(b=>Number(b.port||0)>0):ab;
+    const maxKwh=Math.max(0.01,...visAb.map(b=>Number(b.dayKwh||0)));
+    const list=[...visAb].sort((a,b)=>sortMode==='space'?(a.space-b.space):((Number(b.dayKwh||0)-Number(a.dayKwh||0))||(a.space-b.space)));
+    let h='<div style="margin-bottom:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn sm '+(sortMode==='space'?'sec':'')+'" onclick="sortMode=\'power\';render()">Sort: Energy</button><button class="btn sm '+(sortMode==='space'?'':'sec')+'" onclick="sortMode=\'space\';render()">Sort: Space #</button><button class="btn sm '+(monOnly?'':'sec')+'" onclick="localStorage.setItem(\'lantern_mon_only\',this.dataset.next);render()" data-next="'+(monOnly?'0':'1')+'">'+(monOnly?'Monitored Only':'All Breakers')+'</button></div>';
     for(const b of list){
       const kwh=Number(b.dayKwh||0),pct=Math.min(100,Math.round((kwh/maxKwh)*100));
       const spTxt=(b.type==='DOUBLE_POLE_TOP_ONE_CT'||b.type==='DOUBLE_POLE_TOP')?('#'+b.space+' & #'+(b.space+2)):('#'+b.space);
