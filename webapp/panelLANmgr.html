@@ -265,7 +265,8 @@ async function onboardAccount(withCloudImport){
       const ij=await ir.json().catch(()=>({}));
       if(!ir.ok||!ij.ok){showInitSetup=true;await fetchData();alert('Local account created, but cloud import returned: '+(ij.error||('HTTP '+ir.status))+'. You can retry Import Cloud Panel below.');return}
     }else{showInitSetup=true}
-    fetchData();
+    msg.style.color='var(--green)';msg.textContent=withCloudImport?'Cloud panel imported! Loading Panel Setup...':'Account created! Loading Panel Setup...';
+    await fetchData();render();
   }catch(e){msg.style.color='var(--red)';msg.textContent=e.message}
 }
 async function importCloudPanel(){
