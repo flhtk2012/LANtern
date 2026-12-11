@@ -272,6 +272,10 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
           serveGet(Integer.parseInt(String.valueOf(acc.get("_id"))), req, resp);
           return;
         }
+        resp.setContentType("application/json");
+        resp.setCharacterEncoding("UTF-8");
+        resp.getWriter().write("{\"noAccount\":true}");
+        return;
       } catch (Exception ignored) {}
     }
     super.doGet(req, resp);
