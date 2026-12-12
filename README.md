@@ -1,3 +1,5 @@
+> **Looking only for the Raspberry Pi Hub power-flicker / reboot fix?**  
+> You do **not** need to install the self-hosted server in this repo. See [`hub-boot-fix/`](./hub-boot-fix) for a standalone, reversible `systemd` patch that prevents `MonitorApp v1.1.3` from stalling after power outages.
 # Self-Hosted Lantern Power Monitor Server (LAN + Watchdog + ntfy Alerts)
 
 Self-hosted backend for the Lantern Power Monitor Raspberry Pi hub featuring a browser-based LAN dashboard (`panelLANmgr.html`), 15-second communication and grid threshold watchdog, and `ntfy` push notifications.
