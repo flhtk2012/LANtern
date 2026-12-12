@@ -120,6 +120,7 @@ Wants=network-online.target
 
 [Service]
 ExecStartPre=${WAIT_SCRIPT}
+TimeoutStartSec=150
 Restart=always
 RestartSec=15
 EOF
