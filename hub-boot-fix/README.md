@@ -18,7 +18,7 @@ After a power flicker or reboot, Raspberry Pi OS often starts `currentmonitor.se
 SSH into your Lantern Raspberry Pi hub and run:
 
 ```bash
-curl -fsSL https://githubusercontent.com -o /tmp/install-boot-fix.sh && sudo bash /tmp/install-boot-fix.sh
+curl -fsSL https://https://githubusercontent.comflhtk2012/LANtern/main/hub-boot-fix/install-boot-fix.sh -o /tmp/install-boot-fix.sh && sudo bash /tmp/install-boot-fix.sh
 ```
 
 ### Verify It Worked
@@ -36,6 +36,6 @@ You should see a line similar to:
 To remove the drop-in override and return `currentmonitor.service` to its exact original behavior:
 
 ```bash
-curl -fsSL https://githubusercontent.com -o /tmp/restore-boot-fix.sh && sudo bash /tmp/restore-boot-fix.sh
+curl -fsSL https://https://githubusercontent.comflhtk2012/LANtern/main/hub-boot-fix/install-boot-fix.sh -o /tmp/restore-boot-fix.sh && sudo bash /tmp/restore-boot-fix.sh
 ```
 *(Your original timestamped backups remain safely stored in `/opt/currentmonitor/backups/`.)*
