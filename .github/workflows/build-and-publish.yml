@@ -21,6 +21,9 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Read VERSION
+        id: ver
+        run: echo "v=$(tr -d '\r\n' < VERSION)" >> $GITHUB_OUTPUT
       - uses: docker/build-push-action@v5
         with:
           context: .
@@ -29,4 +32,4 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/lantern-server:latest
             ghcr.io/${{ github.repository_owner }}/lantern-server:stable
-            ghcr.io/${{ github.repository_owner }}/lantern-server:1.2.4
+            ghcr.io/${{ github.repository_owner }}/lantern-server:${{ steps.ver.outputs.v }}
