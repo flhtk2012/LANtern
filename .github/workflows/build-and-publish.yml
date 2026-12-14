@@ -29,4 +29,4 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/lantern-server:latest
             ghcr.io/${{ github.repository_owner }}/lantern-server:stable
-            ghcr.io/${{ github.repository_owner }}/lantern-server:1.2.2
+            ghcr.io/${{ github.repository_owner }}/lantern-server:1.2.3

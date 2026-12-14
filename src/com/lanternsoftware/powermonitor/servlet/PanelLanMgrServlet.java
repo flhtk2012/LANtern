@@ -22,7 +22,7 @@ import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.ReplaceOptions;
 import org.bson.Document;
 
-@WebServlet("/panel_lan_data")
+@WebServlet(urlPatterns = "/panel_lan_data", loadOnStartup = 1)
 public class PanelLanMgrServlet extends SecureServiceServlet {
   private static ScheduledExecutorService scheduler;
   private static volatile MongoClient sharedClient;
@@ -73,14 +73,17 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
     String id = String.valueOf(accountId);
     Document doc = db.getCollection("alert_config").find(new Document("_id", id)).first();
     if (doc == null) {
+      Document defDoc = !"default".equals(id) ? db.getCollection("alert_config").find(new Document("_id", "default")).first() : null;
+      String defNtfy = defDoc != null ? objStr(defDoc.get("ntfyUrl")).trim() : "";
+      String defHook = defDoc != null ? objStr(defDoc.get("webhookUrl")).trim() : "";
       doc = new Document("_id", id)
           .append("enabled", true)
           .append("comTimeoutSec", 120)
           .append("minVoltage", 108.0)
           .append("minGridWatts", 0.0)
           .append("cooldownMin", 15)
-          .append("ntfyUrl", "")
-          .append("webhookUrl", "")
+          .append("ntfyUrl", defNtfy)
+          .append("webhookUrl", defHook)
           .append("circuitTimers", new ArrayList<Document>());
       db.getCollection("alert_config").replaceOne(new Document("_id", id), doc, new ReplaceOptions().upsert(true));
     }

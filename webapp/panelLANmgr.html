@@ -114,13 +114,13 @@ async function fetchData(){
     document.getElementById('totKwh').textContent=Number(d.totalDayKwh).toFixed(2)+' kWh';
     const st=d.alertState||{},banner=document.getElementById('topBanner'),badge=document.getElementById('statusBadge');
     let msgs=[];
-    if(st.comLost)msgs.push('HUB COM LOST (last seen '+d.ageSec+'s ago)');
+    const maxAge=Number((d.alertConfig&&d.alertConfig.comTimeoutSec)||120);const ageTxt=d.ageSec>=3600?(Math.floor(d.ageSec/3600)+'h '+Math.floor((d.ageSec%3600)/60)+'m'):(d.ageSec>=120?(Math.floor(d.ageSec/60)+'m '+(d.ageSec%60)+'s'):(d.ageSec+'s'));if(st.comLost||(d.ageSec>=0&&d.ageSec>maxAge))msgs.push('HUB COM LOST (last seen '+ageTxt+' ago)');
     if(st.voltLow)msgs.push('GRID VOLTAGE LOW ('+Number(d.voltage).toFixed(1)+' V)');
     if(st.pwrLow)msgs.push('GRID POWER LOW ('+Math.round(d.totalWatts)+' W)');
     if((st.trippedTimers||[]).length>0)msgs.push('CIRCUIT TIMER EXCEEDED ('+st.trippedTimers.length+' active)');
     if(msgs.length>0){banner.style.display='block';banner.textContent='ALERT: '+msgs.join(' | ');badge.textContent='ALERT';badge.className='badge warn'}
-    else{banner.style.display='none';badge.textContent=d.ageSec>=0?('LIVE ('+d.ageSec+'s)'):'LIVE';badge.className='badge'}
-    document.getElementById('lastSeen').textContent=d.ageSec>=0?('Last hub sample: '+d.ageSec+'s ago'):'Waiting for hub sample...';
+    else{banner.style.display='none';badge.textContent=d.ageSec>=0?('LIVE ('+ageTxt+')'):'LIVE';badge.className='badge'}
+    document.getElementById('lastSeen').textContent=d.ageSec>=0?('Last hub sample: '+ageTxt+' ago'):'Waiting for hub sample...';
     const histCnt=(d.alertHistory||[]).length;
     document.getElementById('alertsTabBtn').textContent=histCnt>0?('Alerts ('+histCnt+')'):'Alerts';
     if(curTab!=='alerts'&&curTab!=='setup')render();
