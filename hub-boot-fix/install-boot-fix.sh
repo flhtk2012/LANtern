@@ -111,6 +111,25 @@ EOF
 
 chmod 755 "${WAIT_SCRIPT}"
 
+echo "=== Installing Wi-Fi link watchdog ==="
+cat << 'EOF' > /opt/currentmonitor/wifi-watchdog.sh
+#!/usr/bin/env bash
+FAIL_FILE="/run/wifi-watchdog-fails"
+GW=$(ip route | awk '/default/ {print $3; exit}')
+[ -z "$GW" ] && GW=$(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf 2>/dev/null || true)
+if [ -n "$GW" ] && ping -c 2 -W 3 "$GW" >/dev/null 2>&1; then
+  rm -f "$FAIL_FILE"; exit 0
+fi
+FAILS=0; [ -f "$FAIL_FILE" ] && FAILS=$(cat "$FAIL_FILE")
+FAILS=$((FAILS + 1)); echo "$FAILS" > "$FAIL_FILE"
+logger -t wifi-watchdog "Gateway ${GW:-unknown} unreachable (attempt $FAILS)"
+wpa_cli -i wlan0 reconfigure >/dev/null 2>&1 || true
+ip link set wlan0 down && sleep 2 && ip link set wlan0 up
+[ "$FAILS" -ge 5 ] && logger -t wifi-watchdog "Wi-Fi dead for 10m; rebooting hub" && /sbin/reboot
+EOF
+chmod 755 /opt/currentmonitor/wifi-watchdog.sh
+printf "[Unit]\nDescription=LANtern Hub Wi-Fi Link Watchdog\n\n[Service]\nType=oneshot\nExecStart=/opt/currentmonitor/wifi-watchdog.sh\n" > /etc/systemd/system/lantern-wifi-watchdog.service
+printf "[Unit]\nDescription=Check Wi-Fi gateway every 2 minutes\n\n[Timer]\nOnBootSec=2min\nOnUnitActiveSec=2min\n\n[Install]\nWantedBy=timers.target\n" > /etc/systemd/system/lantern-wifi-watchdog.timer
 echo "=== 3. Applying systemd drop-in override (${DROPIN_FILE}) ==="
 mkdir -p "${DROPIN_DIR}"
 cat << EOF > "${DROPIN_FILE}"
@@ -127,6 +146,7 @@ EOF
 
 echo "=== 4. Reloading systemd and verifying service ==="
 systemctl daemon-reload
+systemctl enable --now lantern-wifi-watchdog.timer
 systemctl restart "${SERVICE_NAME}"
 sleep 2
 systemctl status "${SERVICE_NAME}" --no-pager -l | head -n 15
