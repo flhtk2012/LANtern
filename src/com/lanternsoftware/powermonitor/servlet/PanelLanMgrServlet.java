@@ -72,10 +72,10 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   private static Document getOrCreateAlertConfig(MongoDatabase db, int accountId) {
     String id = String.valueOf(accountId);
     Document doc = db.getCollection("alert_config").find(new Document("_id", id)).first();
+    Document defDoc = !"default".equals(id) ? db.getCollection("alert_config").find(new Document("_id", "default")).first() : null;
+    String defNtfy = defDoc != null ? objStr(defDoc.get("ntfyUrl")).trim() : "";
+    String defHook = defDoc != null ? objStr(defDoc.get("webhookUrl")).trim() : "";
     if (doc == null) {
-      Document defDoc = !"default".equals(id) ? db.getCollection("alert_config").find(new Document("_id", "default")).first() : null;
-      String defNtfy = defDoc != null ? objStr(defDoc.get("ntfyUrl")).trim() : "";
-      String defHook = defDoc != null ? objStr(defDoc.get("webhookUrl")).trim() : "";
       doc = new Document("_id", id)
           .append("enabled", true)
           .append("comTimeoutSec", 120)
@@ -85,6 +85,10 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
           .append("ntfyUrl", defNtfy)
           .append("webhookUrl", defHook)
           .append("circuitTimers", new ArrayList<Document>());
+      db.getCollection("alert_config").replaceOne(new Document("_id", id), doc, new ReplaceOptions().upsert(true));
+    } else if (objStr(doc.get("ntfyUrl")).trim().isEmpty() && !defNtfy.isEmpty()) {
+      doc.put("ntfyUrl", defNtfy);
+      if (objStr(doc.get("webhookUrl")).trim().isEmpty() && !defHook.isEmpty()) doc.put("webhookUrl", defHook);
       db.getCollection("alert_config").replaceOne(new Document("_id", id), doc, new ReplaceOptions().upsert(true));
     }
     return doc;
@@ -747,8 +751,8 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   }
 
   private static String objStr(Object o) { return o == null ? "" : String.valueOf(o); }
-  private static int numInt(Object o, int d) { return (o instanceof Number) ? ((Number) o).intValue() : d; }
-  private static long numLong(Object o, long d) { return (o instanceof Number) ? ((Number) o).longValue() : d; }
-  private static double numDbl(Object o, double d) { return (o instanceof Number) ? ((Number) o).doubleValue() : d; }
+  private static int numInt(Object o, int d) { if (o instanceof Number) return ((Number) o).intValue(); if (o != null) { try { return Integer.parseInt(o.toString().trim()); } catch (Exception ignored) {} } return d; }
+  private static long numLong(Object o, long d) { if (o instanceof Number) return ((Number) o).longValue(); if (o != null) { try { return Long.parseLong(o.toString().trim()); } catch (Exception ignored) {} } return d; }
+  private static double numDbl(Object o, double d) { if (o instanceof Number) return ((Number) o).doubleValue(); if (o != null) { try { return Double.parseDouble(o.toString().trim()); } catch (Exception ignored) {} } return d; }
   private static String esc(String s) { return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\""); }
 }
