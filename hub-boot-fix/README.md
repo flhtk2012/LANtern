@@ -19,7 +19,7 @@ curl -fsSL https://raw.githubusercontent.com/flhtk2012/LANtern/main/hub-boot-fix
 * **Timestamped Backup:** Saves your original `currentmonitor.service` and `config.json` under `/opt/currentmonitor/backups/<TIMESTAMP>/`.
 * **Server Readiness Gate (`/opt/currentmonitor/wait-for-server.sh`):** Reads your configured `host` and `username` from `config.json` and polls `/currentmonitor/auth` (up to 120s) before starting `MonitorApp`.
 * **`systemd` Drop-In (`/etc/systemd/system/currentmonitor.service.d/override.conf`):** Waits for `network-online.target`, runs `wait-for-server.sh` via `ExecStartPre`, and sets `Restart=always` (`RestartSec=15`).
-* **Wi-Fi Link Watchdog (`lantern-wifi-watchdog.timer`):** Pings the default gateway every 2 minutes, bounces `wlan0` if unreachable, and reboots the Pi if connectivity stays down for 10 minutes (5 consecutive checks).
+* **Wi-Fi Link Watchdog (`lantern-wifi-watchdog.timer`):** Pings the default gateway every 2 minutes, disables `wlan0` power-save sleep and bounces `wlan0` if unreachable, and reboots the Pi if connectivity stays down for 10 minutes (5 consecutive checks).
 * **Local Rollback Script (`/opt/currentmonitor/restore-boot-fix.sh`):** Saved locally on the Pi for offline removal anytime.
 
 ## Uninstall / Rollback
