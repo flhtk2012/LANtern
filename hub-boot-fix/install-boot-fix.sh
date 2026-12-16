@@ -29,6 +29,7 @@ chmod 755 "${APP_DIR}/wait-for-server.sh"
 
 cat << 'EOF' > "${APP_DIR}/wifi-watchdog.sh"
 #!/usr/bin/env bash
+/sbin/iwconfig wlan0 power off >/dev/null 2>&1 || true
 FAIL_FILE="/run/wifi-watchdog-fails"
 GW=$(ip route | awk '/default/ {print $3; exit}')
 [[ -z "$GW" ]] && GW=$(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf 2>/dev/null || true)
