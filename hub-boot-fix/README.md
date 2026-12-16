@@ -2,6 +2,8 @@
 
 Prevents stock **Lantern Power Monitor** Raspberry Pi hubs (`MonitorApp v1.1.3`) from stalling after power flickers, premature boot startup, or Wi-Fi drops inside metal breaker panels.
 
+Prevents `MonitorApp v1.1.3` from hanging in `BluetoothConfig()` on boot or power failure. `install-boot-fix.sh` writes two helper scripts—`wait-for-server.sh` and `wifi-watchdog.sh`—along with a `systemd` drop-in and 2-minute timer. The first script waits for network and Lantern server HTTP readiness before launching `MonitorApp`. The second script pings your LAN's default gateway every 2 minutes, resets `wlan0` if unreachable, and reboots the hub if network communication isn't restored within 10 minutes.
+
 * **No Firmware Modification:** Leaves `MonitorApp.jar` completely untouched.
 * **Cloud or Self-Hosted:** Works identically with **LanternPowerMonitor.com** and self-hosted **LANtern** servers.
 
