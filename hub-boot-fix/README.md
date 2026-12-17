@@ -14,7 +14,7 @@ Prevents `MonitorApp v1.1.3` from hanging in `BluetoothConfig()` on boot or powe
 
 ## Install (Run on Raspberry Pi Hub)
 ```bash
-curl -fsSL https://githubusercontent.com | sudo bash
+curl -fsSL https://raw.githubusercontent.com/flhtk2012/LANtern/main/hub-boot-fix/install-boot-fix.sh | sudo bash
 ```
 
 ### What the Installer Configures
