@@ -41,7 +41,7 @@ echo "$FAILS" > "$FAIL_FILE"
 logger -t wifi-watchdog "Gateway ${GW:-unknown} unreachable (attempt $FAILS)"
 wpa_cli -i wlan0 reconfigure >/dev/null 2>&1 || true
 ip link set wlan0 down && sleep 2 && ip link set wlan0 up
-[[ "$FAILS" -ge 5 ]] && logger -t wifi-watchdog "Wi-Fi dead 10m; rebooting" && /sbin/reboot
+[[ "$FAILS" -ge 3 ]] && logger -t wifi-watchdog "Wi-Fi dead 15m; rebooting" && /sbin/reboot
 EOF
 chmod 755 "${APP_DIR}/wifi-watchdog.sh"
 
@@ -50,15 +50,16 @@ cat << 'EOF' > /etc/systemd/system/lantern-wifi-watchdog.service
 Description=LANtern Hub Wi-Fi Link Watchdog
 [Service]
 Type=oneshot
+LogLevelMax=warning
 ExecStart=/opt/currentmonitor/wifi-watchdog.sh
 EOF
 
 cat << 'EOF' > /etc/systemd/system/lantern-wifi-watchdog.timer
 [Unit]
-Description=Check Wi-Fi gateway every 2 minutes
+Description=Check Wi-Fi gateway every 5 minutes
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=2min
+OnUnitActiveSec=5min
 [Install]
 WantedBy=timers.target
 EOF
