@@ -91,4 +91,60 @@ const cvEl=document.getElementById('barCanvas'),tipEl=document.getElementById('t
 cvEl.addEventListener('mousemove',e=>{const r=cvEl.getBoundingClientRect(),mx=e.clientX-r.left,hit=hitRects.find(h=>mx>=h.x&&mx<h.x+h.w);if(!hit||!hit.segs.length){tipEl.style.display='none';return;}tipEl.innerHTML='<div style="font-weight:800;color:var(--accent);margin-bottom:3px">'+hit.label+'</div>'+[...hit.segs].reverse().slice(0,8).map(s=>'<div><span style="display:inline-block;width:8px;height:8px;background:'+s.color+';margin-right:5px;border-radius:2px"></span>#'+s.port+' '+s.name+': <strong>'+Math.round(s.w)+' W</strong> ('+s.kwh.toFixed(2)+' kWh)</div>').join('');tipEl.style.display='block';tipEl.style.left=Math.min(window.innerWidth-260,e.clientX+14)+'px';tipEl.style.top=Math.max(10,e.clientY-20)+'px';});
 cvEl.addEventListener('mouseleave',()=>tipEl.style.display='none');window.addEventListener('resize',renderAll);
 curDate=localTodayStr();loadTimeline();
+</script></body></html><script>
+const PALETTE=['#38bdf8','#22c55e','#f59e0b','#f43f5e','#a855f7','#14b8a6','#fb923c','#eab308','#ec4899','#6366f1','#84cc16','#06b6d4','#e879f9','#10b981','#f97316','#60a5fa'];
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+let authCode=localStorage.getItem('lantern_ac')||'',curMode='day',curDate='',selectedPort=null,lastResp=null,portBySpace={},hitRects=[];
+function localTodayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function fmtMins(m){if(!m||m<=0)return '0m';const h=Math.floor(m/60),rm=m%60;return h>0?(h+'h '+rm+'m'):(rm+'m');}
+function setMode(m){curMode=m;['day','month','year'].forEach(x=>document.getElementById('m'+x[0].toUpperCase()+x.slice(1)).classList.toggle('active',x===m));loadTimeline();}
+function goToday(){curDate=localTodayStr();document.getElementById('datePicker').value=curDate;loadTimeline();}
+function onDatePick(){const v=document.getElementById('datePicker').value;if(v){curDate=v;loadTimeline();}}
+function onYearSlide(y){document.getElementById('yearVal').textContent=y;const p=curDate.split('-');curDate=y+'-'+(p[1]||'01')+'-'+(p[2]||'01');document.getElementById('datePicker').value=curDate;}
+function stepDate(delta){const p=curDate.split('-').map(Number);const d=new Date(p[0],(p[1]||1)-1,p[2]||1);if(curMode==='year')d.setFullYear(d.getFullYear()+delta);else if(curMode==='month')d.setMonth(d.getMonth()+delta);else d.setDate(d.getDate()+delta);curDate=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');document.getElementById('datePicker').value=curDate;loadTimeline();}
+function selectCircuit(pt){selectedPort=(selectedPort===pt)?null:pt;document.getElementById('btnAllCircuits').style.display=selectedPort!==null?'inline-flex':'none';renderAll();}
+async function ensurePorts(){if(Object.keys(portBySpace).length)return;try{const r=await fetch('/currentmonitor/panel_lan_data',{headers:{'auth_code':authCode}});const d=await r.json();(d.breakers||[]).forEach(b=>{const p=Number(b.port||0);if(p>0)portBySpace[Number(b.space)]=p;});}catch(e){}}
+async function loadTimeline(){
+  document.getElementById('datePicker').value=curDate;document.getElementById('subLabel').textContent='Loading '+curMode+' ('+curDate+')...';
+  try{
+    await ensurePorts();
+    const r=await fetch('/currentmonitor/panel_lan_data?action=timeline&mode='+encodeURIComponent(curMode)+'&date='+encodeURIComponent(curDate),{headers:{'auth_code':authCode}});
+    const d=await r.json();if(d.error){document.getElementById('subLabel').textContent='Error: '+d.error;return;}
+    lastResp=d;const ys=document.getElementById('yearSlider');ys.min=Math.min(d.minYear||2025,d.year-1);ys.max=Math.max(d.maxYear||2026,d.year);ys.value=d.year;document.getElementById('yearVal').textContent=d.year;
+    renderAll();
+  }catch(e){document.getElementById('subLabel').textContent='Fetch error: '+e.message;}
+}
+function renderAll(){
+  if(!lastResp)return;const d=lastResp;
+  const circuits=(d.circuits||[]).map(c=>Object.assign({},c,{port:Number(c.port||portBySpace[Number(c.space)]||0)})).filter(c=>c.port>0).sort((a,b)=>a.port-b.port).map((c,i)=>Object.assign({},c,{color:PALETTE[i%PALETTE.length]}));
+  const vis=selectedPort!==null?circuits.filter(c=>c.port===selectedPort):circuits;const isW=(d.mode==='day');
+  document.getElementById('panelTitle').textContent=(d.panelName||'Main Panel')+' - Timeline';
+  document.getElementById('chartTitle').textContent=isW?'Circuit Power (W - 15m)':(d.mode==='month'?'Daily Energy (kWh - '+MONTHS[(d.month||1)-1]+' '+d.year+')':'Monthly Energy (kWh - '+d.year+')');
+  document.getElementById('subLabel').textContent=d.date+' | '+(selectedPort!==null&&vis[0]?('Port #'+vis[0].port+' '+vis[0].name):('All '+circuits.length+' Ports'));
+  document.getElementById('kpiKwh').textContent=vis.reduce((s,c)=>s+(c.totalKwh||0),0).toFixed(2)+' kWh';
+  let maxB=0;for(let b=0;b<(d.labels||[]).length;b++){let s=0;vis.forEach(c=>s+=(isW?(c.avgWatts[b]||0):(c.kwh[b]||0)));if(s>maxB)maxB=s;}
+  document.getElementById('kpiPeak').textContent=isW?(Math.round(maxB)+' W'):(maxB.toFixed(2)+' kWh');
+  if(selectedPort!==null&&vis[0]){document.getElementById('kpiFocusLbl').textContent='Port #'+vis[0].port+' On';document.getElementById('kpiRuntime').textContent=fmtMins(vis[0].activeMinutes);document.getElementById('kpiCycles').textContent=(vis[0].cycles||0)+' runs';}
+  else{document.getElementById('kpiFocusLbl').textContent='Active Ports';document.getElementById('kpiRuntime').textContent=circuits.filter(c=>(c.totalKwh||0)>0.005).length+' / '+circuits.length;document.getElementById('kpiCycles').textContent=circuits.reduce((s,c)=>s+(c.cycles||0),0)+' runs';}
+  document.getElementById('circuitRows').innerHTML=circuits.map(c=>'<tr class="crow '+(selectedPort===c.port?'sel':'')+'" onclick="selectCircuit('+c.port+')"><td><strong>#'+c.port+'</strong></td><td><span class="dot" style="display:inline-block;margin-right:6px;background:'+c.color+'"></span><strong>'+c.name+'</strong></td><td class="num">'+fmtMins(c.activeMinutes)+'</td><td class="num">'+(c.cycles||0)+'</td><td class="num">'+Math.round(c.peakWatts||0)+' W</td><td class="num"><strong>'+(c.totalKwh||0).toFixed(2)+' kWh</strong></td></tr>').join('');
+  drawChart(d.labels||[],vis,isW);
+}
+function drawChart(labels,vis,isW){
+  const cv=document.getElementById('barCanvas'),dpr=window.devicePixelRatio||1,rc=cv.parentElement.getBoundingClientRect();
+  cv.width=Math.max(300,Math.floor(rc.width*dpr));cv.height=Math.max(180,Math.floor(rc.height*dpr));
+  const ctx=cv.getContext('2d');ctx.scale(dpr,dpr);const W=rc.width,H=rc.height,pL=48,pR=10,pT=10,pB=24,pW=W-pL-pR,pH=H-pT-pB;
+  ctx.clearRect(0,0,W,H);hitRects=[];const nB=labels.length;if(!nB)return;
+  let maxT=0;for(let b=0;b<nB;b++){let s=0;for(const c of vis)s+=(isW?(c.avgWatts[b]||0):(c.kwh[b]||0));if(s>maxT)maxT=s;}
+  const niceMax=(maxT<=0?(isW?100:1):maxT)*1.12;
+  ctx.strokeStyle='#334155';ctx.lineWidth=1;ctx.fillStyle='#94a3b8';ctx.font='11px sans-serif';ctx.textAlign='right';
+  for(let g=0;g<=4;g++){const f=g/4,y=pT+pH-(f*pH);ctx.beginPath();ctx.moveTo(pL,y);ctx.lineTo(W-pR,y);ctx.stroke();ctx.fillText(isW?Math.round(niceMax*f)+'W':(niceMax*f).toFixed(1),pL-5,y+4);}
+  const sW=pW/nB,bW=Math.max(2,sW*0.76),gap=(sW-bW)/2;
+  for(let b=0;b<nB;b++){let y=pT+pH;const x=pL+b*sW+gap,segs=[];for(const c of vis){const v=isW?(c.avgWatts[b]||0):(c.kwh[b]||0);if(v<=0)continue;const h=(v/niceMax)*pH;y-=h;ctx.fillStyle=c.color;ctx.fillRect(x,y,bW,Math.max(1,h));segs.push({port:c.port,name:c.name,color:c.color,w:c.avgWatts[b]||0,kwh:c.kwh[b]||0});}hitRects.push({x:pL+b*sW,w:sW,label:labels[b],segs});}
+  ctx.fillStyle='#94a3b8';ctx.font='11px sans-serif';ctx.textAlign='center';const step=nB>48?8:(nB>16?3:1);
+  for(let b=0;b<nB;b+=step)ctx.fillText(labels[b],pL+b*sW+sW/2,H-6);
+}
+const cvEl=document.getElementById('barCanvas'),tipEl=document.getElementById('tooltip');
+cvEl.addEventListener('mousemove',e=>{const r=cvEl.getBoundingClientRect(),mx=e.clientX-r.left,hit=hitRects.find(h=>mx>=h.x&&mx<h.x+h.w);if(!hit||!hit.segs.length){tipEl.style.display='none';return;}tipEl.innerHTML='<div style="font-weight:800;color:var(--accent);margin-bottom:3px">'+hit.label+'</div>'+[...hit.segs].reverse().slice(0,8).map(s=>'<div><span style="display:inline-block;width:8px;height:8px;background:'+s.color+';margin-right:5px;border-radius:2px"></span>#'+s.port+' '+s.name+': <strong>'+Math.round(s.w)+' W</strong> ('+s.kwh.toFixed(2)+' kWh)</div>').join('');tipEl.style.display='block';tipEl.style.left=Math.min(window.innerWidth-260,e.clientX+14)+'px';tipEl.style.top=Math.max(10,e.clientY-20)+'px';});
+cvEl.addEventListener('mouseleave',()=>tipEl.style.display='none');window.addEventListener('resize',renderAll);
+curDate=localTodayStr();loadTimeline();
 </script></body></html>
