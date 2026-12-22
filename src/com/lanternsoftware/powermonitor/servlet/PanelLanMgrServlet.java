@@ -21,6 +21,8 @@ import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.ReplaceOptions;
 import org.bson.Document;
+import org.bson.types.Binary;
+import java.nio.ByteBuffer;
 
 @WebServlet(urlPatterns = "/panel_lan_data", loadOnStartup = 1)
 public class PanelLanMgrServlet extends SecureServiceServlet {
@@ -97,6 +99,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   private static void runWatchdogCheck() {
     try {
       MongoDatabase db = getDb();
+      if ("timeline".equals(req.getParameter("action"))) { serveTimeline(db, accountId, req, resp); return; }
       long now = System.currentTimeMillis();
 
       for (Document acctDoc : db.getCollection("account").find()) {
@@ -296,6 +299,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   private void serveGet(int accountId, HttpServletRequest req, HttpServletResponse resp) {
     try {
       MongoDatabase db = getDb();
+      if ("timeline".equals(req.getParameter("action"))) { serveTimeline(db, accountId, req, resp); return; }
 
       BreakerConfig bCfg = Globals.dao.getConfig(accountId);
       String panelName = "Main Panel";
@@ -471,6 +475,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
     try {
       int accountId = authCode.getAccountId();
       MongoDatabase db = getDb();
+      if ("timeline".equals(req.getParameter("action"))) { serveTimeline(db, accountId, req, resp); return; }
       Document body = Document.parse(readBody(req));
       String action = objStr(body.get("action"));
       String id = String.valueOf(accountId);
@@ -731,6 +736,106 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       } catch (Exception ignored) {}
     }
   }
+  private void serveTimeline(MongoDatabase db, int accountId, HttpServletRequest req, HttpServletResponse resp) throws IOException {
+    TimeZone tz = TimeZone.getTimeZone("America/New_York");
+    String mode = objStr(req.getParameter("mode")).toLowerCase();
+    if (!"month".equals(mode) && !"year".equals(mode)) mode = "day";
+    Calendar nowCal = Calendar.getInstance(tz);
+    int year = nowCal.get(Calendar.YEAR), month = nowCal.get(Calendar.MONTH) + 1, day = nowCal.get(Calendar.DAY_OF_MONTH);
+    try {
+      String[] p = objStr(req.getParameter("date")).trim().split("-");
+      if (p.length >= 1 && p[0].length() == 4) year = Integer.parseInt(p[0]);
+      if (p.length >= 2) month = Math.max(1, Math.min(12, Integer.parseInt(p[1])));
+      if (p.length >= 3) day = Math.max(1, Math.min(31, Integer.parseInt(p[2])));
+    } catch (Exception ignored) {}
+    Calendar sCal = Calendar.getInstance(tz); sCal.clear(); sCal.setTimeZone(tz);
+    Calendar eCal = (Calendar) sCal.clone();
+    int bCnt; long bMs; String[] labels;
+    if ("year".equals(mode)) {
+      sCal.set(year, Calendar.JANUARY, 1, 0, 0, 0); eCal.set(year + 1, Calendar.JANUARY, 1, 0, 0, 0);
+      bCnt = 12; bMs = 0L; labels = new String[]{"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
+    } else if ("month".equals(mode)) {
+      sCal.set(year, month - 1, 1, 0, 0, 0); eCal = (Calendar) sCal.clone(); eCal.add(Calendar.MONTH, 1);
+      bCnt = sCal.getActualMaximum(Calendar.DAY_OF_MONTH); bMs = 86400000L; labels = new String[bCnt];
+      for (int i = 0; i < bCnt; i++) labels[i] = String.valueOf(i + 1);
+    } else {
+      sCal.set(year, month - 1, day, 0, 0, 0); eCal = (Calendar) sCal.clone(); eCal.add(Calendar.DAY_OF_MONTH, 1);
+      bCnt = 96; bMs = 900000L; labels = new String[bCnt];
+      for (int i = 0; i < bCnt; i++) labels[i] = String.format("%02d:%02d", (i * 15) / 60, (i * 15) % 60);
+    }
+    long sMs = sCal.getTimeInMillis(), eMs = eCal.getTimeInMillis();
+    BreakerConfig bCfg = Globals.dao.getConfig(accountId);
+    String panelName = (bCfg != null && bCfg.getPanels() != null && !bCfg.getPanels().isEmpty() && bCfg.getPanels().get(0).getName() != null) ? bCfg.getPanels().get(0).getName() : "Main Panel";
+    Map<String, Integer> spIdx = new HashMap<>(); List<Map<String, Object>> meta = new ArrayList<>(); List<Boolean> dblPwr = new ArrayList<>();
+    if (bCfg != null && bCfg.getAllBreakerGroups() != null) {
+      List<Breaker> act = new ArrayList<>(); Map<Integer, String> spGrp = new HashMap<>();
+      for (BreakerGroup g : bCfg.getAllBreakerGroups()) {
+        String gn = (g.getName() != null && !g.getName().isEmpty()) ? g.getName() : "General";
+        if (g.getBreakers() != null) for (Breaker b : g.getBreakers()) {
+          if (b.getType() != null && "DOUBLE_POLE_BOTTOM".equals(b.getType().name())) continue;
+          act.add(b); spGrp.put(b.getSpace(), gn);
+        }
+      }
+      act.sort(Comparator.comparingInt(Breaker::getSpace));
+      for (Breaker b : act) {
+        int pnl = b.getPanel() > 0 ? b.getPanel() : 1, spc = b.getSpace(), idx = meta.size();
+        spIdx.put(pnl + ":" + spc, idx); spIdx.putIfAbsent("0:" + spc, idx); dblPwr.add(b.isDoublePower());
+        Map<String, Object> cm = new LinkedHashMap<>();
+        cm.put("panel", pnl); cm.put("space", spc); cm.put("name", b.getName() != null ? b.getName() : ("Breaker " + spc));
+        cm.put("group", spGrp.getOrDefault(spc, "General")); cm.put("amps", b.getSizeAmps() > 0 ? b.getSizeAmps() : 20);
+        meta.add(cm);
+      }
+    }
+    int nC = meta.size(); double[][] wSum = new double[nC][bCnt], kwhSum = new double[nC][bCnt]; int[][] sCnt = new int[nC][bCnt];
+    double[] peakW = new double[nC]; int[] actMins = new int[nC], cycles = new int[nC]; boolean[] prevOn = new boolean[nC];
+    Calendar iCal = Calendar.getInstance(tz);
+    Document q = new Document("account_id", accountId).append("minute", new Document("$gte", sMs / 60000L).append("$lt", eMs / 60000L));
+    for (Document doc : db.getCollection("hub_power_minute").find(q).sort(new Document("minute", 1))) {
+      long ts = numLong(doc.get("minute"), 0L) * 60000L; int bIdx;
+      if ("year".equals(mode)) { iCal.setTimeInMillis(ts); bIdx = iCal.get(Calendar.MONTH); }
+      else if ("month".equals(mode)) { iCal.setTimeInMillis(ts); bIdx = iCal.get(Calendar.DAY_OF_MONTH) - 1; }
+      else { bIdx = (int) ((ts - sMs) / bMs); }
+      if (bIdx < 0 || bIdx >= bCnt || !(doc.get("breakers") instanceof List)) continue;
+      for (Object item : (List<?>) doc.get("breakers")) {
+        if (!(item instanceof Document)) continue;
+        Document bd = (Document) item;
+        Integer cIdx = spIdx.get(numInt(bd.get("panel"), 1) + ":" + numInt(bd.get("space"), 0));
+        if (cIdx == null) cIdx = spIdx.get("0:" + numInt(bd.get("space"), 0));
+        if (cIdx == null) continue;
+        Object bin = bd.get("readings");
+        byte[] bytes = (bin instanceof Binary) ? ((Binary) bin).getData() : (bin instanceof byte[] ? (byte[]) bin : null);
+        if (bytes == null || bytes.length < 4) continue;
+        ByteBuffer bb = ByteBuffer.wrap(bytes); double minSum = 0.0, mult = dblPwr.get(cIdx) ? 2.0 : 1.0; int valid = 0, fl = bytes.length / 4;
+        for (int f = 0; f < fl; f++) { float v = bb.getFloat(); if (!Float.isNaN(v) && !Float.isInfinite(v)) { minSum += Math.max(0.0, v * mult); valid++; } }
+        if (valid > 0) {
+          double avgW = minSum / valid; wSum[cIdx][bIdx] += avgW; sCnt[cIdx][bIdx] += 1; kwhSum[cIdx][bIdx] += (avgW / 60000.0);
+          if (avgW > peakW[cIdx]) peakW[cIdx] = avgW;
+          boolean isOn = avgW >= 25.0; if (isOn) { actMins[cIdx] += 1; if (!prevOn[cIdx]) cycles[cIdx] += 1; } prevOn[cIdx] = isOn;
+        }
+      }
+    }
+    int minY = nowCal.get(Calendar.YEAR), maxY = minY;
+    Document firstMin = db.getCollection("hub_power_minute").find(new Document("account_id", accountId)).sort(new Document("minute", 1)).first();
+    if (firstMin != null) { iCal.setTimeInMillis(numLong(firstMin.get("minute"), 0L) * 60000L); minY = Math.min(minY, iCal.get(Calendar.YEAR)); }
+    List<Map<String, Object>> series = new ArrayList<>(); double grandKwh = 0.0;
+    for (int c = 0; c < nC; c++) {
+      List<Double> avgW = new ArrayList<>(bCnt), bKwh = new ArrayList<>(bCnt); double cKwh = 0.0;
+      for (int b = 0; b < bCnt; b++) {
+        avgW.add(sCnt[c][b] > 0 ? Math.round((wSum[c][b] / sCnt[c][b]) * 10.0) / 10.0 : 0.0);
+        bKwh.add(Math.round(kwhSum[c][b] * 1000.0) / 1000.0); cKwh += kwhSum[c][b];
+      }
+      grandKwh += cKwh; Map<String, Object> sm = new LinkedHashMap<>(meta.get(c));
+      sm.put("avgWatts", avgW); sm.put("kwh", bKwh); sm.put("totalKwh", Math.round(cKwh * 100.0) / 100.0);
+      sm.put("peakWatts", Math.round(peakW[c] * 10.0) / 10.0); sm.put("activeMinutes", actMins[c]); sm.put("cycles", cycles[c]);
+      series.add(sm);
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("panelName", panelName); out.put("mode", mode); out.put("date", String.format("%04d-%02d-%02d", year, month, day));
+    out.put("year", year); out.put("month", month); out.put("day", day); out.put("minYear", minY); out.put("maxYear", maxY);
+    out.put("labels", Arrays.asList(labels)); out.put("totalKwh", Math.round(grandKwh * 100.0) / 100.0); out.put("circuits", series);
+    resp.setContentType("application/json"); resp.setCharacterEncoding("UTF-8"); resp.getWriter().write(new Document(out).toJson());
+  }
+
 
   private static String readBody(HttpServletRequest req) throws IOException {
     StringBuilder sb = new StringBuilder();

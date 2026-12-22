@@ -22,7 +22,7 @@ RUN mkdir -p /tmp/custom_classes /tmp/root_webapp && \
     cp -r /tmp/custom_classes/* /tmp/war_extract/WEB-INF/classes/ && \
     if [ -d /tmp/custom_webapp/ROOT ]; then cp -r /tmp/custom_webapp/ROOT/* /tmp/root_webapp/ && rm -rf /tmp/custom_webapp/ROOT; fi && \
     cp -r /tmp/custom_webapp/* /tmp/war_extract/ && \
-    sed -i "s/__APP_VERSION__/$(tr -d '\r\n' < /tmp/VERSION)/g" /tmp/war_extract/panelLANmgr.html && \
+    sed -i "s/__APP_VERSION__/$(tr -d '\r\n' < /tmp/VERSION)/g" /tmp/war_extract/panelLANmgr.html /tmp/war_extract/circuitTimeline.html && \
     sed -i 's|<transport-guarantee>CONFIDENTIAL</transport-guarantee>|<transport-guarantee>NONE</transport-guarantee>|g' /tmp/war_extract/WEB-INF/web.xml && \
     cd /tmp/war_extract && jar cf /tmp/currentmonitor.war .
 
