@@ -298,6 +298,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   private void serveGet(int accountId, HttpServletRequest req, HttpServletResponse resp) {
     try {
       MongoDatabase db = getDb();
+      if ("timeline".equals(req.getParameter("action"))) { serveTimeline(db, accountId, req, resp); return; }
 
       BreakerConfig bCfg = Globals.dao.getConfig(accountId);
       String panelName = "Main Panel";
