@@ -99,7 +99,6 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   private static void runWatchdogCheck() {
     try {
       MongoDatabase db = getDb();
-      if ("timeline".equals(req.getParameter("action"))) { serveTimeline(db, accountId, req, resp); return; }
       long now = System.currentTimeMillis();
 
       for (Document acctDoc : db.getCollection("account").find()) {
@@ -299,7 +298,6 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   private void serveGet(int accountId, HttpServletRequest req, HttpServletResponse resp) {
     try {
       MongoDatabase db = getDb();
-      if ("timeline".equals(req.getParameter("action"))) { serveTimeline(db, accountId, req, resp); return; }
 
       BreakerConfig bCfg = Globals.dao.getConfig(accountId);
       String panelName = "Main Panel";
@@ -475,7 +473,6 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
     try {
       int accountId = authCode.getAccountId();
       MongoDatabase db = getDb();
-      if ("timeline".equals(req.getParameter("action"))) { serveTimeline(db, accountId, req, resp); return; }
       Document body = Document.parse(readBody(req));
       String action = objStr(body.get("action"));
       String id = String.valueOf(accountId);
