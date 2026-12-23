@@ -227,6 +227,10 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
   }
   private static String recordAndDispatch(MongoDatabase db, Document cfg, int accountId,
                                         String severity, String type, String message, long cooldownMs) {
+    String site = System.getenv("SITE_NAME");
+    if (site == null || site.trim().isEmpty()) site = System.getenv("HOSTNAME");
+    String tag = (site != null && !site.trim().isEmpty()) ? "[" + site.trim() + "] " : "";
+    String fullMsg = tag + message;
     long now = System.currentTimeMillis();
     String rateKey = accountId + ":" + type + ":" + message.split("\\(")[0].trim();
     Long prev = lastAlertSentMs.get(rateKey);
@@ -239,20 +243,20 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
         .append("time", ts)
         .append("severity", severity)
         .append("type", type)
-        .append("message", message);
+        .append("message", fullMsg);
     db.getCollection("alert_history").insertOne(entry);
 
     String ntfyUrl = objStr(cfg.get("ntfyUrl")).trim();
     if (!ntfyUrl.isEmpty()) {
       String prio = "CRITICAL".equals(severity) ? "urgent" : ("WARNING".equals(severity) ? "high" : "default");
       String tags = "CRITICAL".equals(severity) ? "rotating_light" : ("WARNING".equals(severity) ? "warning" : "white_check_mark");
-      String err = sendHttpPost(ntfyUrl, "text/plain", "Lantern: " + type, prio, tags, message); if (err != null) return err;
+      String err = sendHttpPost(ntfyUrl, "text/plain", tag + "Lantern: " + type, prio, tags, fullMsg); if (err != null) return err;
     }
 
     String webhookUrl = objStr(cfg.get("webhookUrl")).trim();
     if (!webhookUrl.isEmpty()) {
       String json = "{\"severity\":\"" + esc(severity) + "\",\"type\":\"" + esc(type) +
-          "\",\"time\":\"" + esc(ts) + "\",\"message\":\"" + esc(message) + "\"}";
+          "\",\"time\":\"" + esc(ts) + "\",\"message\":\"" + esc(fullMsg) + "\"}";
       return sendHttpPost(webhookUrl, "application/json", null, null, null, json);
     }
     return null;

@@ -17,6 +17,8 @@ services:
     restart: unless-stopped
     depends_on:
       - lantern-mongo
+    environment:
+      SITE_NAME: ${SITE_NAME:-}
     ports:
       - "${PORT:-8080}:8080"
     volumes:
