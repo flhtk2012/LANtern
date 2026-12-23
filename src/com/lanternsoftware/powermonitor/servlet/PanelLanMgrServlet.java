@@ -2,7 +2,12 @@ package com.lanternsoftware.powermonitor.servlet;
 
 import java.io.*;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -220,7 +225,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       }
     } catch (Exception ignored) {}
   }
-  private static void recordAndDispatch(MongoDatabase db, Document cfg, int accountId,
+  private static String recordAndDispatch(MongoDatabase db, Document cfg, int accountId,
                                         String severity, String type, String message, long cooldownMs) {
     long now = System.currentTimeMillis();
     String rateKey = accountId + ":" + type + ":" + message.split("\\(")[0].trim();
@@ -241,34 +246,42 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
     if (!ntfyUrl.isEmpty()) {
       String prio = "CRITICAL".equals(severity) ? "urgent" : ("WARNING".equals(severity) ? "high" : "default");
       String tags = "CRITICAL".equals(severity) ? "rotating_light" : ("WARNING".equals(severity) ? "warning" : "white_check_mark");
-      sendHttpPost(ntfyUrl, "text/plain", "Lantern: " + type, prio, tags, message);
+      String err = sendHttpPost(ntfyUrl, "text/plain", "Lantern: " + type, prio, tags, message); if (err != null) return err;
     }
 
     String webhookUrl = objStr(cfg.get("webhookUrl")).trim();
     if (!webhookUrl.isEmpty()) {
       String json = "{\"severity\":\"" + esc(severity) + "\",\"type\":\"" + esc(type) +
           "\",\"time\":\"" + esc(ts) + "\",\"message\":\"" + esc(message) + "\"}";
-      sendHttpPost(webhookUrl, "application/json", null, null, null, json);
+      return sendHttpPost(webhookUrl, "application/json", null, null, null, json);
     }
+    return null;
   }
 
-  private static void sendHttpPost(String targetUrl, String contentType, String title, String priority, String tags, String body) {
+  private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+      .connectTimeout(Duration.ofSeconds(8)).followRedirects(HttpClient.Redirect.NORMAL).build();
+
+  private static String sendHttpPost(String targetUrl, String contentType, String title, String priority, String tags, String body) {
     try {
-      HttpURLConnection conn = (HttpURLConnection) new URL(targetUrl).openConnection();
-      conn.setRequestMethod("POST");
-      conn.setConnectTimeout(5000);
-      conn.setReadTimeout(5000);
-      conn.setDoOutput(true);
-      conn.setRequestProperty("Content-Type", contentType);
-      if (title != null) conn.setRequestProperty("Title", title);
-      if (priority != null) conn.setRequestProperty("Priority", priority);
-      if (tags != null) conn.setRequestProperty("Tags", tags);
-      try (OutputStream os = conn.getOutputStream()) {
-        os.write(body.getBytes(StandardCharsets.UTF_8));
+      HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(targetUrl))
+          .timeout(Duration.ofSeconds(8))
+          .header("User-Agent", "LANtern-PowerMonitor/1.3")
+          .header("Content-Type", contentType);
+      if (title != null) b.header("Title", title);
+      if (priority != null) b.header("Priority", priority);
+      if (tags != null) b.header("Tags", tags);
+      HttpRequest req = b.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build();
+      HttpResponse<String> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
+      if (resp.statusCode() >= 300) {
+        String err = "HTTP " + resp.statusCode() + ": " + resp.body();
+        System.err.println("[LANtern Push] Failed -> " + err);
+        return err;
       }
-      conn.getResponseCode();
-      conn.disconnect();
-    } catch (Exception ignored) {}
+      return null;
+    } catch (Exception e) {
+      System.err.println("[LANtern Push] Error -> " + e);
+      return e.toString();
+    }
   }
 
   @Override
@@ -580,8 +593,9 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       String reqHook = objStr(body.get("webhookUrl")).trim();
       if (!reqNtfy.isEmpty()) cfg.put("ntfyUrl", reqNtfy);
       if (!reqHook.isEmpty()) cfg.put("webhookUrl", reqHook);
-        recordAndDispatch(db, cfg, accountId, "INFO", "TEST_ALERT",
+        String pushErr = recordAndDispatch(db, cfg, accountId, "INFO", "TEST_ALERT",
             "Test push notification from Lantern Panel Manager", 0L);
+        if (pushErr != null) { resp.setStatus(502); resp.getWriter().write("{\"ok\":false,\"error\":\"" + esc(pushErr) + "\"}"); return; }
         resp.getWriter().write("{\"ok\":true}");
         return;
       }
