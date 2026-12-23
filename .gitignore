@@ -13,3 +13,4 @@ tomcat-webapps/
 .DS_Store
 
 *.env
+THREAD_INIT.md

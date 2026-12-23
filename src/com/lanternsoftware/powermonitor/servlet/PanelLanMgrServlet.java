@@ -770,16 +770,17 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
       for (BreakerGroup g : bCfg.getAllBreakerGroups()) {
         String gn = (g.getName() != null && !g.getName().isEmpty()) ? g.getName() : "General";
         if (g.getBreakers() != null) for (Breaker b : g.getBreakers()) {
+          if (b.getPort() <= 0) continue;
           if (b.getType() != null && "DOUBLE_POLE_BOTTOM".equals(b.getType().name())) continue;
           act.add(b); spGrp.put(b.getSpace(), gn);
         }
       }
-      act.sort(Comparator.comparingInt(Breaker::getSpace));
+      act.sort(Comparator.comparingInt(Breaker::getPort));
       for (Breaker b : act) {
         int pnl = b.getPanel() > 0 ? b.getPanel() : 1, spc = b.getSpace(), idx = meta.size();
         spIdx.put(pnl + ":" + spc, idx); spIdx.putIfAbsent("0:" + spc, idx); dblPwr.add(b.isDoublePower());
         Map<String, Object> cm = new LinkedHashMap<>();
-        cm.put("panel", pnl); cm.put("space", spc); cm.put("name", b.getName() != null ? b.getName() : ("Breaker " + spc));
+        cm.put("port", b.getPort()); cm.put("panel", pnl); cm.put("space", spc); cm.put("name", b.getName() != null ? b.getName() : ("Breaker " + spc));
         cm.put("group", spGrp.getOrDefault(spc, "General")); cm.put("amps", b.getSizeAmps() > 0 ? b.getSizeAmps() : 20);
         meta.add(cm);
       }
