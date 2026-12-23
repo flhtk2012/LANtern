@@ -230,7 +230,7 @@ public class PanelLanMgrServlet extends SecureServiceServlet {
     long now = System.currentTimeMillis();
     String rateKey = accountId + ":" + type + ":" + message.split("\\(")[0].trim();
     Long prev = lastAlertSentMs.get(rateKey);
-    if (cooldownMs > 0 && prev != null && (now - prev) < cooldownMs) return;
+    if (cooldownMs > 0 && prev != null && (now - prev) < cooldownMs) return null;
     lastAlertSentMs.put(rateKey, now);
 
     String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date(now));
