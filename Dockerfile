@@ -1,15 +1,14 @@
+FROM ghcr.io/flhtk2012/lantern-server:1.3.0 AS upstream
 FROM tomcat:9.0-jdk17 AS builder
 
-RUN apt-get update && apt-get install -y --no-install-recommends git unzip && rm -rf /var/lib/apt/lists/*
+COPY --from=upstream /opt/lantern-tools/classes/ /tmp/tools/classes/
+COPY --from=upstream /opt/lantern-tools/lib/ /tmp/upstream_lib/
+COPY --from=upstream /usr/local/tomcat/webapps/currentmonitor.war /tmp/upstream.war
 
-RUN git clone --depth 1 https://github.com/MarkBryanMilligan/LanternPowerMonitor.git /tmp/upstream && \
-    cd /tmp/upstream/java && chmod +x ./gradlew && \
-    ./gradlew :lantern-powermonitor-service:war -x test --no-daemon --stacktrace && \
-    mkdir -p /tmp/war_extract /tmp/tools/classes && \
-    cd /tmp/war_extract && jar xf /tmp/upstream/java/lantern-powermonitor-service/build/libs/lantern-powermonitor-service-*.war && \
-    javac -cp "/tmp/war_extract/WEB-INF/lib/*" -d /tmp/tools/classes \
-          /tmp/upstream/java/lantern-powermonitor-config/src/main/java/com/lanternsoftware/powermonitor/CreateAuthKey.java \
-          /tmp/upstream/java/lantern-powermonitor-config/src/main/java/com/lanternsoftware/powermonitor/CreateMongoConfig.java
+RUN mkdir -p /tmp/war_extract && \
+    cd /tmp/war_extract && jar xf /tmp/upstream.war && \
+    rm -rf /tmp/war_extract/WEB-INF/lib/* && \
+    cp -r /tmp/upstream_lib/* /tmp/war_extract/WEB-INF/lib/
 
 COPY VERSION /tmp/VERSION
 COPY src/ /tmp/custom_src/
